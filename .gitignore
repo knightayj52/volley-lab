@@ -1,0 +1,15 @@
+*.mp4
+*.m4v
+*.avi
+*.mov
+*.webm
+*.mkv
+*.MOV
+*.MP4
+*.json
+*.env*
+*.pem
+*.key
+*.zip
+node_modules/
+.DS_Store
