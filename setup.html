@@ -1,0 +1,47 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Volley Lab 운영자 설정</title><link rel="stylesheet" href="./style.css">
+<style>main{max-width:880px}h1{margin:22px 0}.box{margin:16px 0}h2{font-size:19px}li{margin:10px 0}ol{padding-left:22px}code,pre{background:#0e1016;color:#8ce9d6;white-space:pre-wrap;overflow-wrap:anywhere;padding:3px 5px;border-radius:6px}pre{padding:14px}p{line-height:1.85}small{font-size:14px}</style></head>
+<body><main><header><div class="row"><img width="36" src="./icon.svg" alt=""><b>VOLLEY LAB</b></div><a href="./index.html">분석 화면으로</a></header>
+<h1>Google 로그인과 Drive 연결하기</h1>
+<p>처음 운영하는 분이 한 번 설정합니다. 일반 이용자는 운영자가 설정한 앱에서 자신의 Google 계정으로 연결하면 됩니다. 기기의 동영상 분석에는 로그인이 필요 없습니다.</p>
+<div class="box"><div class="tag">01 / GITHUB</div><h2>먼저 웹 주소를 준비하세요</h2>
+<p>저장소에 앱이 올라가 있다면 2단계부터 진행하세요. 아직 없다면 <a href="https://github.com/new?name=volley-lab">GitHub 저장소 만들기</a>에서 소유자를 knightayj52로, 이름을 volley-lab으로 지정합니다. 무료 개인 계정에서 Pages를 사용하려면 Public을 선택합니다. 원본 영상이나 개인 기록은 넣지 마세요.</p>
+<p>압축을 풀고 index.html, config.js 등이 저장소 첫 화면에 보이도록 파일을 올립니다. <a href="https://github.com/knightayj52/volley-lab/settings/pages">Settings → Pages</a>에서 Source를 Deploy from a branch로 선택하고 <code>main</code>과 <code>/(root)</code>를 골라 Save를 누릅니다. 배포가 완료되면 <a href="https://knightayj52.github.io/volley-lab/">예정 앱 주소</a>를 엽니다.</p></div>
+<div class="box"><div class="tag">02 / CLOUD</div><h2>전용 Google Cloud 프로젝트 만들기</h2>
+<ol><li><a href="https://console.cloud.google.com/projectcreate">Google Cloud 프로젝트 만들기</a>에서 이름을 Volley Lab으로 정합니다. 다음 단계마다 상단 프로젝트가 같은지 확인하세요.</li>
+<li><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com">Google Drive API</a>와 <a href="https://console.cloud.google.com/apis/library/picker.googleapis.com">Google Picker API</a>를 각각 사용 설정합니다.</li>
+<li><a href="https://console.cloud.google.com/iam-admin/settings">IAM 및 관리자 → 설정</a>에 있는 <strong>프로젝트 번호</strong>를 복사합니다. 영문 프로젝트 ID와 구분하세요.</li></ol></div>
+<div class="box"><div class="tag">03 / CONSENT</div><h2>Google Auth Platform에서 테스트 사용자 등록</h2>
+<p><a href="https://console.cloud.google.com/auth/branding">브랜딩</a>에서 앱 이름 Volley Lab, 지원 이메일, 개발자 연락 이메일을 등록하세요. 개인 Gmail 테스트는 대상 사용자를 외부(External)로 두고 테스트 상태에서 <a href="https://console.cloud.google.com/auth/audience">대상 → 테스트 사용자</a>에 자신의 이메일을 추가하세요. 학교 조직에서 내부 전용으로 운영할 때는 조직 정책을 먼저 확인하세요.</p>
+<p><a href="https://console.cloud.google.com/auth/scopes">데이터 액세스</a>에서 아래 범위를 확인합니다. Drive 전체 읽기 권한은 필요하지 않습니다.</p>
+<pre>openid
+https://www.googleapis.com/auth/userinfo.email
+https://www.googleapis.com/auth/drive.file</pre>
+<p>외부 사용자에게 정식 배포하기 전에는 운영자 연락처, <a href="./privacy.html">개인정보 처리 안내</a>, 도메인 소유권과 Google의 앱 검증 조건을 확인하세요.</p></div>
+<div class="box"><div class="tag">04 / CREDENTIALS</div><h2>웹 클라이언트와 제한된 API 키 발급</h2>
+<p><a href="https://console.cloud.google.com/auth/clients">클라이언트 → 클라이언트 만들기</a>에서 웹 애플리케이션을 선택합니다. 승인된 JavaScript 원본에는 아래 주소만 넣습니다. 앱 경로나 마지막 슬래시는 넣지 않습니다. 팝업 방식이라 별도 리디렉션 URI는 쓰지 않습니다.</p>
+<pre>https://knightayj52.github.io</pre>
+<p>발급된 <strong>클라이언트 ID</strong>만 복사합니다. <strong>클라이언트 보안 비밀(Client Secret)은 복사하거나 올리지 마세요.</strong></p>
+<p><a href="https://console.cloud.google.com/apis/credentials">사용자 인증 정보 → API 키 만들기</a>에서 별도 브라우저 키를 만듭니다. 애플리케이션 제한은 웹사이트로 두고 아래 두 항목을 허용합니다. API 제한은 Google Picker API와 Google Drive API만 선택합니다.</p>
+<pre>https://knightayj52.github.io/*
+https://docs.google.com/*</pre>
+<small>같은 github.io 원본의 다른 프로젝트도 같은 웹사이트 범위에 속합니다. 신뢰하지 않는 코드가 있는 경우 별도 전용 도메인을 이용하세요. 로컬 개발은 http://localhost:8080 과 http://localhost:8080/* 를 각 목록에 추가하세요.</small></div>
+<div class="box"><div class="tag">05 / TEST</div><h2>설정 적용과 실제 테스트</h2>
+<p>배포된 앱의 연결 설정에 웹 클라이언트 ID, 제한된 API 키, 프로젝트 번호를 넣고 이 탭에 적용을 누릅니다. 개인 테스트는 여기까지면 됩니다. 새로고침하면 이 설정은 사라집니다.</p>
+<p>모든 방문자에게 적용하려면 <a href="https://github.com/knightayj52/volley-lab/edit/main/config.js">config.js 수정</a>에서 비어 있는 따옴표 사이에 세 값을 각각 입력한 뒤 Commit changes를 누릅니다. 이 파일은 공개되므로 제한을 적용한 브라우저 키만 사용하세요.</p>
+<pre>window.VOLLEY_GOOGLE = {
+  clientId: "발급받은 웹 클라이언트 ID",
+  apiKey: "제한을 설정한 웹 API 키",
+  projectNumber: "숫자로 된 프로젝트 번호"
+};</pre>
+<ol><li>브라우저에서 앱을 열고 Google 로그인 → 테스트 계정 선택 → 동의 순으로 진행합니다. 파일 미리보기나 메신저 내장 브라우저 대신 Safari 또는 Chrome을 사용하세요.</li>
+<li>Drive에서 열기로 짧은 MP4를 선택합니다. 스파이크의 도약, 타격, 착지 시점마다 ＋를 눌러 시간 계산을 확인합니다.</li>
+<li>Drive에 저장을 누른 뒤 내 드라이브의 Volley Lab 폴더에 JSON이 생성됐는지 확인합니다.</li>
+<li>페이지를 다시 열고 같은 탭과 원본 영상을 선택한 뒤 Drive 기록 열기에서 저장한 JSON을 골라 시점이 복원되는지 확인합니다.</li></ol></div>
+<div class="box"><h2>연결 문제 해결</h2>
+<p><b>origin_mismatch</b>　OAuth 원본에 /volley-lab/이 들어갔는지, 실제 접속 주소와 일치하는지 확인하세요.</p>
+<p><b>API developer key is invalid</b>　두 API가 켜져 있는지, 웹사이트 제한에 docs.google.com이 있는지, 세 값이 한 프로젝트에서 나온 것인지 확인하세요.</p>
+<p><b>access_denied 또는 403</b>　테스트 계정 목록, Drive 파일 다운로드 권한, 조직의 앱 접근 제한을 확인하세요. 만료됐다면 다시 로그인하세요.</p>
+<p><b>영상 로딩 실패</b>　짧은 H.264 MP4로 먼저 확인하세요. 긴 파일은 메모리와 다운로드 시간이 많이 필요합니다.</p>
+<p><a href="https://developers.google.com/workspace/drive/picker/guides/web-picker-sample">Google Picker 공식 예제</a> · <a href="https://developers.google.com/workspace/guides/configure-oauth-consent">동의 화면 설정</a> · <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site">GitHub Pages 설정</a></p></div>
+</main></body></html>

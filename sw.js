@@ -1,0 +1,17 @@
+// Cache the public shell only. Never intercept Google, media, or OAuth requests.
+const version = 'volley-lab-v1-002';
+const files = ['','index.html','style.css','config.js','app.js','cloud.js','pose.js','icon.svg','icon-192.png','icon-512.png','manifest.webmanifest','setup.html','privacy.html'].map(x=>new URL(x,self.registration.scope).href);
+self.addEventListener('install', e=>e.waitUntil(caches.open(version).then(c=>c.addAll(files))));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('volley-lab-v1-')&&k!==version).map(k=>caches.delete(k))))));
+self.addEventListener('fetch',e=>{
+ const r=e.request;
+ if(r.method!=='GET'||!files.includes(r.url)||r.headers.has('Authorization'))return;
+ e.respondWith((async()=>{
+  const c=await caches.open(version);
+  try{
+   const response=await fetch(r,{cache:'no-cache'});
+   if(response.ok&&!response.redirected)await c.put(r,response.clone());
+   return response;
+  }catch{return (await c.match(r))||Response.error()}
+ })());
+});

@@ -1,0 +1,212 @@
+'use strict';
+// Store only analysis data. Credentials and source URLs never enter an export.
+function snapshot(){
+ if(!s.file||cmp())throw Error('먼저 영상을 선택하세요.');
+ return {format:'volley-lab/1',i:idx,name:s.name,size:s.file.size,width:s.v.videoWidth,height:s.v.videoHeight,
+  duration:s.v.duration,data:s.data};
+}
+function checkSize(n){if(n>4800000)throw Error('4.8 MB 이하의 분석 기록만 열거나 저장할 수 있습니다.')}
+function restoreRecord(r){
+ if(busy||cmp()||!s.file)throw Error('분석할 영상을 먼저 여세요.');
+ if(!r||r.i!==idx||r.name!==s.name||r.size!==s.file.size||
+   (r.width!=null&&(s.v.videoWidth!==r.width||s.v.videoHeight!==r.height||Math.abs(s.v.duration-r.duration)>.05)))
+  throw Error('기록을 저장할 때 사용한 탭과 원본 영상이 맞는지 확인하세요.');
+ const bad=()=>{throw Error('분석 기록의 형식이나 좌표가 잘못되었습니다.')};
+ const d=r.data;
+ if(!d||!Array.isArray(d.marks)||d.marks.length>modes().length||!Array.isArray(d.ref)||d.ref.length>4||
+  ![6,7].includes(d.hand)||!d.points||typeof d.points!=='object'||!Number.isFinite(d.fps)||d.fps<=0||d.fps>1000)bad();
+ if(Math.abs(d.fps-s.data.fps)>.0001)throw Error('기록과 영상의 FPS가 다릅니다. FPS를 확인하세요.');
+ const valid=f=>Number.isInteger(f)&&f>=0&&f<s.n;
+ let last=-1;
+ for(const f of d.marks)if(f!=null){if(!valid(f)||f<last)bad();last=f}
+ const point=p=>{
+  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.y<0||p.x>s.v.videoWidth||p.y>s.v.videoHeight)bad();
+  return {x:p.x,y:p.y,h:!!p.h,a:!!p.a}
+ };
+ const safe={marks:d.marks.slice(),hand:d.hand,fps:d.fps,ref:d.ref.map(p=>p?point(p):null),points:{}};
+ for(const [f,ps] of Object.entries(d.points)){
+  if(!valid(+f)||String(+f)!==f||!ps||typeof ps!=='object')bad();
+  const group=safe.points[f]={};
+  for(const [i,p] of Object.entries(ps)){if(!/^(?:[0-9]|1[0-3])$/.test(i))bad();group[i]=point(p)}
+ }
+ stop();checkpoint();s.data=safe;preview=-1;showOverlays=true;refresh();seek(safe.marks.find(Number.isInteger)??0);say('분석 기록을 불러왔습니다.');
+}
+(()=>{
+ const scope='https://www.googleapis.com/auth/drive.file';
+ let config={...window.VOLLEY_GOOGLE},session=null,expiry,op=false,oauthBusy=false,serial=0;
+ const valid=c=>/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(c.clientId)&&/^AIza[\w-]{28,50}$/.test(c.apiKey)&&/^\d{5,20}$/.test(c.projectNumber);
+ const notice=t=>{$('cloudProgress').textContent=t;$('cloudProgress').hidden=!t};
+ function setup(){
+  if(busy||op||oauthBusy)return;
+  stop();
+  for(const k of ['clientId','apiKey','projectNumber'])$(k).value=config[k]||'';
+  $('origin').textContent=location.protocol==='file:'?'Google 연결은 GitHub Pages 또는 localhost에서 실행하세요.':'승인된 JavaScript 원본  '+location.origin;
+  $('configError').textContent='';$('setup').showModal()
+ }
+ $('settings').onclick=setup;
+ $('dismiss').onclick=()=>$('setup').close();
+ $('configForm').onsubmit=e=>{
+  e.preventDefault();
+  const next=Object.fromEntries(['clientId','apiKey','projectNumber'].map(k=>[k,$(k).value.trim()]));
+  if(!valid(next))return $('configError').textContent='OAuth 웹 클라이언트 ID, 웹 API 키, 숫자로 된 프로젝트 번호를 확인하세요.';
+  if(next.clientId.split('-')[0]!==next.projectNumber)return $('configError').textContent='같은 프로젝트에서 발급한 클라이언트 ID와 프로젝트 번호를 사용하세요.';
+  if(session)logout(false);
+  config=next;$('setup').close();prepareLogin();notice('설정이 적용되었습니다. Google 로그인 버튼을 누르세요.');
+ };
+ function script(url,ready){
+  if(ready())return Promise.resolve();
+  return new Promise((ok,no)=>{
+   const t=document.createElement('script');t.async=true;t.src=url;
+   const err=()=>no(Error('Google 연결 모듈을 읽지 못했습니다. 네트워크나 콘텐츠 차단 설정을 확인하세요.'));
+   const timer=setTimeout(err,14000);
+   t.onload=()=>{clearTimeout(timer);ready()?ok():err()};
+   t.onerror=()=>{clearTimeout(timer);t.remove();err()};document.head.append(t);
+  })
+ }
+ let gis;
+ function prepareLogin(){
+  if(!valid(config)||location.protocol==='file:')return;
+  if(!gis)gis=script('https://accounts.google.com/gsi/client',()=>!!window.google?.accounts?.oauth2)
+   .catch(err=>{gis=null;notice(err.message)});
+  return gis
+ }
+ function expire(){
+  serial++;clearTimeout(expiry);session=null;
+  $('account').textContent='';$('driveStatus').hidden=true;$('login').hidden=false;
+ }
+ function logout(clear=true){
+  if(busy||op)return say('작업이 끝난 후 다시 시도하세요.');
+  if(clear&&clips.some(a=>a.file)&&!confirm('로그아웃하면 모든 탭의 영상과 저장하지 않은 분석 기록이 닫힙니다. 계속할까요?'))return;
+  stop();expire();
+  if(clear){
+   for(const a of clips)if(a.file)URL.revokeObjectURL(a.v.src);
+   clips=[0,1,2].map(blank);tab(2);zoom=false;refresh();
+  }
+  notice('이 앱에서 로그아웃했습니다.')
+ }
+ $('logout').onclick=()=>logout();
+ function requireSession(){
+  if(!session||Date.now()>session.until){expire();throw Error('Google 로그인이 만료됐습니다. 다시 연결하세요.')}
+  return session
+ }
+ async function login(after){
+  if(oauthBusy||op||busy)return;
+  if(!valid(config))return setup();
+  if(location.protocol==='file:')return notice('Google 연결은 GitHub Pages나 localhost에서 열어야 합니다.');
+  if(!window.google?.accounts?.oauth2){
+   notice('로그인 모듈을 준비하고 있습니다.');await prepareLogin();
+   if(window.google?.accounts?.oauth2)notice('준비되었습니다. Google 로그인을 다시 누르세요.');
+   return
+  }
+  stop();oauthBusy=true;
+  const id=++serial;
+  const failure=msg=>{if(id===serial){oauthBusy=false;notice(msg)}};
+  try{
+   const client=google.accounts.oauth2.initTokenClient({
+    client_id:config.clientId,scope:'openid email '+scope,include_granted_scopes:false,
+    error_callback:()=>failure('로그인 창을 닫았거나 팝업이 차단되었습니다. 브라우저에서 팝업을 허용하세요.'),
+    callback:async r=>{
+     if(id!==serial)return;
+     if(r.error||!r.access_token||!google.accounts.oauth2.hasGrantedAllScopes(r,scope))return failure('선택한 Drive 파일에 대한 권한이 필요합니다.');
+     try{
+      const info=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+r.access_token},cache:'no-store',redirect:'error'});
+      if(!info.ok)throw Error();
+      const user=await info.json();
+      if(!user.email||!user.sub)throw Error();
+      if(id!==serial)return;
+      const ttl=Math.max(1000,(Number(r.expires_in)||3600)*1000-30000);
+      session={token:r.access_token,until:Date.now()+ttl,sub:user.sub};
+      expiry=setTimeout(()=>{expire();notice('Google 연결 시간이 끝났습니다. 분석은 유지됩니다. Drive를 쓰려면 다시 로그인하세요.')},ttl);
+      $('account').textContent='Google Drive  ·  '+user.email;
+      $('driveStatus').hidden=false;$('login').hidden=true;oauthBusy=false;notice('');
+      if(after)after();
+     }catch{failure('계정 확인에 실패했습니다. 이메일 권한과 Google 설정을 확인하세요.')}
+    }
+   });
+   client.requestAccessToken({prompt:'select_account'});
+  }catch{failure('Google 로그인 설정과 승인된 JavaScript 원본을 확인하세요.')}
+ }
+ $('login').onclick=()=>login();
+ async function api(path,options={},upload=false){
+  const current=requireSession();
+  const response=await fetch('https://www.googleapis.com/'+(upload?'upload/':'')+'drive/v3/files'+path,{
+   ...options,cache:'no-store',redirect:'error',headers:{...options.headers,Authorization:'Bearer '+current.token}
+  });
+  if(session!==current)throw Error('연결이 바뀌었습니다. 다시 로그인하세요.');
+  if(response.status===401){expire();throw Error('Google 연결이 만료되어 다시 로그인이 필요합니다.')}
+  if(response.status===403)throw Error('Drive 파일 권한, 다운로드 제한, API 활성화 여부를 확인하세요.');
+  if(!response.ok)throw Error('Drive 요청에 실패했습니다. 오류 '+response.status);
+  return response
+ }
+ async function action(fn){
+  if(op||busy)return;
+  if(cmp())return say('개별 영상 탭을 선택하세요.');
+  if(!session||Date.now()>session.until){expire();return login(()=>action(fn))}
+  stop();op=true;
+  const origin=s;
+  try{await fn(origin)}catch(error){notice(error.message||'Drive 작업을 마치지 못했습니다.')}finally{op=false}
+ }
+ async function picker(kind){
+  await script('https://apis.google.com/js/api.js',()=>!!window.gapi);
+  await new Promise((ok,no)=>{
+   const fail=()=>no(Error('Google Picker를 준비하지 못했습니다.'));
+   gapi.load('picker',{callback:ok,onerror:fail,timeout:15000,ontimeout:fail})
+  });
+  const who=requireSession(),p=google.picker;
+  return new Promise((ok,no)=>{
+   const view=new p.DocsView(p.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false);
+   view.setMimeTypes(kind==='video'?'video/mp4,video/quicktime,video/webm,video/x-m4v,video/ogg':'application/json');
+   const ui=new p.PickerBuilder().setDeveloperKey(config.apiKey).setAppId(config.projectNumber)
+    .setOAuthToken(who.token).setLocale('ko').setOrigin(location.origin).addView(view)
+    .setTitle(kind==='video'?'배구 영상 선택':'Volley Lab 분석 기록 선택')
+    .setCallback(r=>{
+     if(r.action===p.Action.CANCEL)ok(null);
+     else if(r.action===p.Action.PICKED)ok(r.docs[0]);
+     else if(r.action==='error')no(Error('파일 선택기를 열지 못했습니다. API 키 제한을 확인하세요.'));
+    }).build();
+   ui.setVisible(true)
+  })
+ }
+ async function openDrive(origin,kind){
+  notice('Drive 파일 선택기를 준비합니다.');
+  const doc=await picker(kind);
+  if(!doc)return notice('');
+  if(!/^[\w-]+$/.test(doc.id))throw Error('선택한 파일을 확인하세요.');
+  const key=doc.resourceKey;
+  const opt=key&&/^[\w-]+$/.test(key)?{headers:{'X-Goog-Drive-Resource-Keys':doc.id+'/'+key}}:{};
+  const path='/'+encodeURIComponent(doc.id);
+  const meta=await (await api(path+'?fields=name,size,mimeType&supportsAllDrives=true',opt)).json();
+  if(kind==='record')checkSize(+meta.size);
+  if(kind==='video'&&!meta.mimeType.startsWith('video/'))throw Error('동영상을 선택하세요.');
+  if(kind==='video'&&+meta.size>180000000&&!confirm('영상을 기기 메모리로 불러옵니다. 긴 영상은 짧게 잘라 사용하는 것이 좋습니다. 계속할까요?'))return notice('');
+  notice('선택한 파일을 가져오고 있습니다.');
+  const blob=await (await api(path+'?alt=media&supportsAllDrives=true',opt)).blob();
+  if(s!==origin||busy||cmp())throw Error('분석 탭이 변경됐습니다. 원래 탭에서 다시 불러오세요.');
+  notice('');
+  if(kind==='record'){checkSize(blob.size);restoreRecord(JSON.parse(await blob.text()));return}
+  await openVideo(new File([blob],meta.name,{type:meta.mimeType}))
+ }
+ async function saveDrive(origin){
+  const r=snapshot(),data=JSON.stringify(r);
+  checkSize(new Blob([data]).size);
+  if(!confirm($('account').textContent+'에 영상 파일명, 관절·공 좌표, 단계 시점이 담긴 기록을 새로 저장할까요? 원본 영상은 전송하지 않습니다.'))return;
+  notice('Drive에 기록을 저장합니다.');
+  const q="trashed=false and mimeType='application/vnd.google-apps.folder' and 'me' in owners and appProperties has { key='volleyLab' and value='records' }";
+  const list=await (await api('?spaces=drive&fields=files(id,shared)&q='+encodeURIComponent(q))).json();
+  let folder=list.files.find(f=>f.shared===false);
+  if(!folder)folder=await (await api('?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+   name:'Volley Lab',mimeType:'application/vnd.google-apps.folder',appProperties:{volleyLab:'records'},parents:['root']
+  })})).json();
+  const boundary='vl_'+crypto.randomUUID().replaceAll('-','');
+  const name=labels[r.i]+'_'+origin.name.slice(0,65)+'_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+  const meta=JSON.stringify({name,mimeType:'application/json',parents:[folder.id]});
+  const body=['--'+boundary,'Content-Type: application/json; charset=UTF-8','',meta,
+   '--'+boundary,'Content-Type: application/json; charset=UTF-8','',data,'--'+boundary+'--',''].join('\r\n');
+  await api('?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body},true);
+  notice('내 Drive의 Volley Lab 폴더에 저장했습니다. '+name)
+ }
+ $('drive').onclick=$('cloudOpen').onclick=()=>action(a=>openDrive(a,'video'));
+ $('cloudLoad').onclick=()=>action(a=>openDrive(a,'record'));
+ $('cloudSave').onclick=()=>action(saveDrive);
+ prepareLogin();
+})();

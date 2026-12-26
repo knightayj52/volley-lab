@@ -1,0 +1,143 @@
+'use strict';
+let poseEngine,abortPose=false;
+const bodyParts=[0,11,12,13,14,15,16,23,24,25,26,27,28];
+async function getPoseEngine(){
+ if(!poseEngine){
+  const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const {FilesetResolver,PoseLandmarker}=await import(base+'/vision_bundle.mjs');
+  const vision=await FilesetResolver.forVisionTasks(base+'/wasm');
+  poseEngine=await PoseLandmarker.createFromOptions(vision,{
+   baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'CPU'},
+   runningMode:'IMAGE',numPoses:5,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.45
+  })
+ }
+ return poseEngine
+}
+function candidates(result,w,h){
+ return result.landmarks.map(lm=>{
+  const points={};
+  for(const [n,j] of bodyParts.entries()){
+   const p=lm[j];
+   if(!p||!(p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1))continue;
+   points[n+1]={x:Math.round(p.x*w*10)/10,y:Math.round(p.y*h*10)/10,a:true,h:(p.visibility??1)<.6};
+  }
+  const torso=[2,3,8,9].map(j=>points[j]).filter(Boolean);
+  if(torso.length<3||torso.filter(p=>!p.h).length<2)return null;
+  const x=torso.reduce((a,p)=>a+p.x,0)/torso.length,y=torso.reduce((a,p)=>a+p.y,0)/torso.length;
+  const radius=Math.max(h*.035,...torso.map(p=>Math.hypot(x-p.x,y-p.y)));
+  return {points,x,y,radius}
+ }).filter(Boolean)
+}
+function closest(players,target,first){
+ let best=null,d=Infinity;
+ for(const p of players){
+  const dist=Math.hypot(p.x-target.x,p.y-target.y);
+  const limit=first?2.4*p.radius:1.5*target.radius+4;
+  if(dist>limit||!first&&(p.radius<.5*target.radius||p.radius>1.8*target.radius))continue;
+  const score=dist+(first?0:Math.abs(p.radius-target.radius));
+  if(score<d){best=p;d=score}
+ }
+ return best
+}
+function angle(a,b,c){
+ if(!a||!b||!c||a.h||b.h||c.h)return '—';
+ const dx=a.x-b.x,dy=a.y-b.y,ex=c.x-b.x,ey=c.y-b.y;
+ const len=Math.hypot(dx,dy)*Math.hypot(ex,ey);
+ if(!len)return '—';
+ return Math.round(Math.acos(clamp((dx*ex+dy*ey)/len,-1,1))*180/Math.PI)+'°'
+}
+function drawJointMetrics(){
+ if(!s.n||cmp())return;
+ const p=P(s,s.f),k=s.data.hand;
+ $('jointMetrics').textContent='팔꿈치 '+angle(p[k-4],p[k-2],p[k])+'   ·   왼 무릎 '+angle(p[8],p[10],p[12])+'   ·   오른 무릎 '+angle(p[9],p[11],p[13])+'   (2D 추정)';
+}
+function relativeGraph(){
+ $('graphHead').textContent='고관절 상대 높이';
+ $('graphUnit').textContent='영상 시점 (초) · 높이 변화 (px)';
+ gc.clearRect(0,0,1000,200);
+ const frames=Object.keys(s.data.points).map(Number).filter(f=>hip(P(s,f))).sort((a,b)=>a-b);
+ if(frames.length<2){
+  text(gc,'선수 분석 또는 양쪽 고관절 표시 후 그래프가 나타납니다.',45,107,'#b9bbc6',25);
+  $('graphNote').textContent='도약 시점 또는 처음 표시한 프레임을 기준으로 합니다.';return
+ }
+ const ref=hip(P(s,M(s)[2]))?M(s)[2]:frames[0],zero=hip(P(s,ref)).y;
+ const arr=frames.map(f=>({f,t:sec(s,f),h:hip(P(s,f)).h,v:zero-hip(P(s,f)).y}));
+ let lo=0,hi=0;for(const q of arr){lo=Math.min(lo,q.v);hi=Math.max(hi,q.v)}
+ const start=arr[0].t,T=arr[arr.length-1].t-start||1;
+ const X=t=>89+870*(t-start)/T,Y=v=>150-123*(v-lo)/(hi-lo||1);
+ for(let i=0;i<=3;i++){
+  const value=lo+i*(hi-lo)/3,y=Y(value);
+  if(i&&hi===lo)break;
+  line(gc,{x:82,y},{x:960,y},'#393a43',1);text(gc,String(Math.round(value)),7,y+5,'#b9bbc6',19)
+ }
+ for(let i=0;i<=3;i++)text(gc,(start+i*T/3).toFixed(2),57+i*290,192,'#b9bbc6',19);
+ let prev;
+ for(const q of arr){
+  const now={x:X(q.t),y:Y(q.v)};
+  if(prev&&prev.f===q.f-1)line(gc,prev,now,blue,4,prev.h||q.h);
+  dot(gc,now,3,q.h?yellow:blue);prev={...now,f:q.f,h:q.h}
+ }
+ const x=X(sec(s,s.f));
+ if(x>=89&&x<=959)line(gc,{x,y:15},{x,y:160},pink,3);
+ $('graphNote').textContent=fmt(sec(s,ref))+'의 고관절 중점을 기준으로 한 픽셀 변화입니다. 실제 점프 높이와 다를 수 있습니다.'
+}
+function refreshAI(){
+ $('pickPlayer').classList.toggle('on',aiming);C.classList.toggle('aim',aiming);
+ $('pickPlayer').textContent=aiming?'선택 취소':s.anchor?'선수 다시 선택':'선수 선택';
+ $('overlays').textContent=showOverlays?'표시 숨기기':'표시 보기';
+ $('estimate').disabled=busy||!s.anchor;
+ $('promptAI').textContent=aiming?'화면에서 분석할 선수의 가슴 또는 허리 중앙을 누르세요.':s.anchor?
+ '선택한 프레임부터 추정합니다. 다른 선수를 따라가면 중단하고 다시 선택하세요.':'시작 시점에서 선수를 골라 관절을 추정하세요. AI 모델을 처음 불러올 때 인터넷이 필요합니다.';
+}
+function selectPlayer(q){
+ s.anchor={...q,f:s.f};aiming=false;showOverlays=true;refresh();
+ $('promptAI').textContent=fmt(sec(s,s.f))+'에서 선수를 선택했습니다. 분석할 길이를 고르고 시작하세요.'
+}
+$('pickPlayer').onclick=()=>{
+ if(busy||!s.n||cmp())return;stop();aiming=!aiming;$('edit').open=false;refreshAI();draw()
+};
+$('overlays').onclick=()=>{if(!busy){showOverlays=!showOverlays;refreshAI();draw()}};
+$('cancelAI').onclick=()=>{abortPose=true;$('promptAI').textContent='분석을 중단하고 있습니다.'};
+function moveTo(a,f){
+ if(!a.v.seeking&&f===a.f&&a.v.readyState>=2)return Promise.resolve();
+ return new Promise((ok,no)=>{
+  const clear=()=>{clearTimeout(t);a.v.removeEventListener('seeked',done)};
+  const done=()=>{clear();ok()};
+  const t=setTimeout(()=>{clear();no(Error('seek'))},5000);
+  a.v.addEventListener('seeked',done);place(a,f)
+ })
+}
+$('estimate').onclick=async()=>{
+ if(!s.anchor||busy||cmp())return;
+ stop();const start=s.anchor.f,period=Number($('seconds').value);
+ const end=period?frame(s,sec(s,start)+period):start;
+ if(Object.keys(s.data.points).some(v=>+v>=start&&+v<=end&&Object.entries(P(s,v)).some(([k,p])=>k!=='0'&&p.a))&&
+   !confirm('이 구간의 자동 추정 관절을 다시 계산할까요? 직접 찍은 점과 공은 유지됩니다.'))return;
+ busy=true;abortPose=false;showOverlays=true;aiming=false;refreshAI();
+ $('cancelAI').hidden=false;$('promptAI').textContent='분석 모델을 준비합니다. 영상은 이 기기에서 처리합니다.';
+ let count=0,miss=0,summary='';
+ try{
+  const model=await getPoseEngine();let target=s.anchor;
+  const image=document.createElement('canvas'),scale=Math.min(1,1080/Math.max(s.v.videoHeight,s.v.videoWidth));
+  image.width=Math.round(s.v.videoWidth*scale);image.height=Math.round(s.v.videoHeight*scale);
+  const cx=image.getContext('2d');checkpoint();
+  for(let f=start;f<=end&&!abortPose;f++){
+   await moveTo(s,f);if(abortPose)break;
+   cx.drawImage(s.v,0,0,image.width,image.height);
+   const best=closest(candidates(model.detect(image),s.v.videoWidth,s.v.videoHeight),target,count===0);
+   const group=s.data.points[f]??={};
+   for(const k in group)if(k!=='0'&&group[k].a)delete group[k];
+   if(best){
+    for(const k in best.points)if(!group[k])group[k]=best.points[k];
+    target=best;count++;miss=0
+   }else if(!count||++miss>=4){summary='선수를 놓쳤습니다. 해당 시점에서 다시 선택하세요.';break}
+   $('promptAI').textContent='관절 추정 중  '+(f-start+1)+' / '+(end-start+1)+' 프레임';
+   draw();await new Promise(r=>setTimeout(r,0))
+  }
+  if(!summary&&!abortPose)await moveTo(s,start);
+  summary=(abortPose?'중단했습니다. ':'')+count+'프레임 분석. '+(summary||'겹침이 있는 장면은 직접 확인하고 수정하세요.')
+ }catch(err){summary=err.message==='seek'?'원하는 프레임을 읽지 못했습니다.':'모델 실행에 실패했습니다. 네트워크와 브라우저를 확인하거나 수동 추적을 이용하세요.'}
+ finally{busy=false;$('cancelAI').hidden=true;refresh();$('promptAI').textContent=summary}
+};
+refresh();help();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
