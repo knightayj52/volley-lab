@@ -27,7 +27,7 @@ function dot(c,p,r,col){if(!p)return;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);
 function text(c,str,x,y,color=white,size=21){c.fillStyle=color;c.font='600 '+size+'px system-ui';c.fillText(str,x,y)}
 function view(a,X,W){let p=P(a,a.f),v=a.v,h=hip(p)||p[1]||p[8]||p[9],z=zoom&&h?2.25:1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
 let pt=q=>q&&({x:q.x*scale+dx+X,y:q.y*scale+dy});a.unmap=(x,y)=>({x:(x-X-dx)/scale,y:(y-dy)/scale});
-ctx.save();ctx.beginPath();ctx.rect(X,0,W,C.height);ctx.clip();ctx.drawImage(v,X+dx,dy,w,k);if(aiming&&a.anchor){const hit=pt(a.anchor);dot(ctx,hit,13,'#42edc8');dot(ctx,hit,6,'#13151c')}
+ctx.save();ctx.beginPath();ctx.rect(X,0,W,C.height);ctx.clip();ctx.drawImage(v,X+dx,dy,w,k);if(a.anchor&&a.anchor.f===a.f&&!P(a,a.f)[1]&&!playing&&showOverlays){const hit=pt(a.anchor);dot(ctx,hit,13,'#42edc8');dot(ctx,hit,6,'#13151c')}
 if(!showOverlays){ctx.restore();return}
 let o=flight(a),b=o.b;
 if(b){let t=pt(b.px(target));if(a.i!==2){line(ctx,{x:t.x-12,y:t.y},{x:t.x+12,y:t.y},pink,3),line(ctx,{x:t.x,y:t.y-12},{x:t.x,y:t.y+12},pink,3);text(ctx,'목표',t.x+14,t.y+5,pink,17)}
@@ -118,9 +118,9 @@ $('hand').onchange=()=>{s.data.hand=+$('hand').value;draw()};
 [...joints,...refs.map((x,i)=>(i+1)+' · '+x)].forEach((x,i)=>$('point').add(new Option(x,i)));
 function help(){let i=+$('point').value;$('occluded').disabled=i>=14;$('help').textContent=i>=14?'안테나 교차점 → 안테나 끝 → 네트 상단에서 안쪽 1 m 순으로 찍으세요. 스파이크는 선수 발밑 바닥도 찍으세요.':'정지한 화면에 위치를 표시하고 추적하세요. 10프레임 추적은 현재 지정된 점을 영상 패턴으로 찾습니다. 가림은 직접 체크하고, 오차가 있으면 같은 점을 다시 찍으세요.';draw()}
 $('point').onchange=help;$('edit').ontoggle=help;
-function setPoint(q){if(!s.n||busy||cmp())return;stop();let i=+$('point').value;checkpoint();if(i>=14)s.data.ref[i-14]=q;else{let p=s.data.points[s.f]??={};if(q){q.h=$('occluded').checked;p[i]=q}else delete p[i]}
+function setPoint(q){if(!s.n||busy||cmp())return;stop();showOverlays=true;let i=+$('point').value;checkpoint();if(i>=14)s.data.ref[i-14]=q;else{let p=s.data.points[s.f]??={};if(q){q.h=$('occluded').checked;p[i]=q}else delete p[i]}
 if(q&&((i>=14&&i<17)||($('auto').checked&&i>=1&&i<13)))$('point').value=i+1;$('occluded').checked=false;help();refresh()}
-C.onclick=e=>{if(!s.n||cmp()||!s.unmap||busy)return;if(!aiming&&!$('edit').open)return play();if(playing){stop();return}let r=C.getBoundingClientRect(),q=s.unmap((e.clientX-r.left)*C.width/r.width,(e.clientY-r.top)*C.height/r.height);if(q.x>=0&&q.x<s.v.videoWidth&&q.y>=0&&q.y<s.v.videoHeight){if(aiming)selectPlayer(q);else setPoint(q)}};
+C.onclick=e=>{if(!s.n||cmp()||!s.unmap||busy)return;if(!aiming&&!$('edit').open)return play();if(playing){stop();return}let r=C.getBoundingClientRect(),scale=Math.min(r.width/C.width,r.height/C.height),q=s.unmap((e.clientX-r.left-r.width/2)/scale+C.width/2,(e.clientY-r.top-r.height/2)/scale+C.height/2);if(q.x>=0&&q.x<s.v.videoWidth&&q.y>=0&&q.y<s.v.videoHeight){if(aiming)selectPlayer(q);else setPoint(q)}};
 $('undo').onclick=()=>{if(busy||!editHistory.length)return;s.data=JSON.parse(editHistory.pop());refresh()};$('remove').onclick=()=>setPoint(null);
 const temp=document.createElement('canvas'),tc=temp.getContext('2d',{willReadFrequently:true});
 function match(A,B,q,m,W,H,ball){let x=Math.round(q.x*m),y=Math.round(q.y*m),R=ball?42:18,r=ball?5:6;if(x<r||x>=W-r||y<r||y>=H-r)return;
