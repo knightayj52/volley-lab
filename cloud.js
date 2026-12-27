@@ -39,7 +39,30 @@ function restoreRecord(r){
  for(const [f,ps] of Object.entries(d.points)){
   if(!valid(+f)||String(+f)!==f||!ps||typeof ps!=='object')bad();
   const group=safe.points[f]={};
-  for(const [i,p] of Object.entries(ps)){if(!/^(?:[0-9]|1[0-3])$/.test(i))bad();group[i]=point(p)}
+  for(const [i,p] of Object.entries(ps)){if(!/^(?:[0-9]|1[0-3])$/.test(i))bad();group[i]=point(p);
+   if(p.world!=null){
+    if(!['2','3','8','9'].includes(i)||!Array.isArray(p.world)||p.world.length!==3||!p.world.every(x=>Number.isFinite(x)&&Math.abs(x)<10))bad();
+    group[i].world=p.world.slice();
+   }}
+ }
+ if(isAttack(idx)){
+  for(const key of ['release','apex'])if(d[key]!=null){if(!valid(d[key]))bad();safe[key]=d[key]}
+  if(d.radius!=null){if(!Number.isFinite(d.radius)||d.radius<10||d.radius>500)bad();safe.radius=d.radius}
+  if(d.steps!=null){
+   if(!Array.isArray(d.steps)||d.steps.length>3)bad();
+   safe.steps=d.steps.map(q=>{
+    if(!q||![12,13].includes(q.k)||!valid(q.f))bad();
+    return {k:q.k,f:q.f};
+   });
+  }
+  if(d.hands!=null){
+   if(typeof d.hands!=='object'||Array.isArray(d.hands))bad();
+   safe.hands={};
+   for(const [f,hand] of Object.entries(d.hands)){
+    if(!valid(+f)||String(+f)!==f||!Array.isArray(hand)||hand.length!==21)bad();
+    safe.hands[f]=hand.map(q=>{const {x,y}=point(q);return {x,y}});
+   }
+  }
  }
  stop();checkpoint();s.data=safe;preview=-1;showOverlays=true;refresh();seek(safe.marks.find(Number.isInteger)??0);say('분석 기록을 불러왔습니다.');
 }

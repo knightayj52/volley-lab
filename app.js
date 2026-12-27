@@ -48,6 +48,7 @@ if(sp&&a.f===M(a)[4])impactOverlay(a,pt);
 ctx.shadowBlur=4;ctx.shadowColor='black';
 edges.forEach(([i,j])=>{let h=p[i]?.h||p[j]?.h;line(ctx,pt(p[i]),pt(p[j]),h?yellow:blue,3,h)});
 for(let i=1;i<=13;i++)if(p[i])dot(ctx,pt(p[i]),i===1?8:5,p[i].h?yellow:white);
+if(sp)Focus.overlay(a,pt,scale);
 ctx.fillStyle='#0c0e15ce';ctx.fillRect(X+17,17,Math.min(W-34,450),43);let phase=phaseAt(a);text(ctx,labels[a.i]+'   /   '+fmt(sec(a,a.f))+'   '+(phase>=0?(sp?spike:toss)[phase][0]:''),X+30,46);
 if(rec?.state==='recording'&&phase>=0){
 let cue=(sp?spike:toss)[phase][2].split('.')[0]+'.',ds=t=>t?t.toFixed(3)+'초':'—';
@@ -130,7 +131,7 @@ $('stats').innerHTML=h;
 const o=!sp&&!cmp()&&s.n?flight(s):null;
 $('nextGap').hidden=!o?.total||o.n===o.total;
 if(!$('nextGap').hidden)$('nextGap').textContent='공 누락·가림 '+(o.total-o.n)+'개 · 다음 위치';
-updateLoop();renderReview();renderLab();
+updateLoop();renderReview();renderLab();renderStudio();
 $('legend').innerHTML='<span style="color:#80d8ff">● 관절'+((sp||idx===5)?' · 고관절 경로':'')+'</span><span>┄ 가림 추정 관절</span>'+((sp||idx===5)?'<span style="color:#ff8cac">━ 타격 손목</span><span>● 공</span>':'<span style="color:#ff8cac">┄ 기준 포물선</span><span style="color:#62e6ab">● 범위 안</span><span style="color:#ffd06a">● 초과</span>')}
 function phases(){if(cmp())return;$('phases').innerHTML=modes().map(([k,en],i)=>'<div class="phase"><button onclick="go('+i+')">'+k+'<small>'+en+'</small><small>'+(M(s)[i]!=null?fmt(sec(s,M(s)[i])):'미지정')+'</small></button><button aria-label="'+k+' 시점 지정" onclick="mark('+i+')">＋</button></div>').join('')}
 let preview=-1;
@@ -138,7 +139,7 @@ function go(i){if(busy||cmp()||!modes()[i])return;stop();if(M(s)[i]!=null)seek(M
 function mark(i){if(!s.n||busy)return say('영상을 먼저 열어 주세요.');stop();let m=M(s);if(m.some((f,j)=>f!=null&&((j<i&&f>s.f)||(j>i&&f<s.f))))return say('앞뒤 단계와 시간 순서를 확인하세요.');checkpoint();if(isAttack(idx)&&i===4&&m[i]!==s.f){delete s.data.spin;delete s.data.contact;}m[i]=s.f;preview=-1;refresh()}
 function ready(){return idx===5?pair().every(a=>a.n&&span(a,2,4)&&span(a,4,5)):cmp()?clips.slice(0,2).every(a=>a.n&&span(a,2,4)):!!s.n}
 let aiming=false,showOverlays=true;
-function draw(){let ok=ready();drawBallStatus();
+function draw(){let ok=ready();studioCursor();drawBallStatus();
 $('emptyActions').hidden=cmp();
 $('analyze').hidden=$('records').hidden=!ok||cmp();
 $('stage').classList.toggle('portrait',!!ok&&!cmp()&&s.v.videoHeight>s.v.videoWidth);
@@ -187,12 +188,12 @@ let lens=vals('stts'),off=vals('ctts'),t=0,pts=lens.map((v,i)=>{let x=t+(off[i]|
 async function openVideo(file){if(!file||busy)return;if(cmp())return say('먼저 개별 영상 탭을 선택하세요.');stop();let old=s,a=blank(idx),v=a.v;a.name=file.name;a.file=file;if(old.n&&!confirm('현재 탭의 영상과 표시한 좌표를 교체할까요?'))return;
 let url=URL.createObjectURL(file);busy=true;try{await new Promise((ok,no)=>{const t=setTimeout(no,20000);v.onloadeddata=()=>{clearTimeout(t);ok()};v.onerror=()=>{clearTimeout(t);no()};v.src=url;v.load()});if(!isFinite(v.duration)||v.duration<=0)throw Error();a.pts=await timings(file,v.duration).catch(()=>null);if(a.pts)a.data.fps=+(a.pts.length/v.duration).toFixed(3);a.n=a.pts?.length||Math.round(v.duration*30);v.onseeked=()=>{if(s===a||cmp())draw()};if(old.file)URL.revokeObjectURL(old.v.src);s=clips[idx]=a;editHistory=[];preview=-1;aiming=false;$('edit').open=false;showOverlays=true;zoom=false;return a}catch{URL.revokeObjectURL(url);say('영상을 재생할 수 없습니다. H.264 MP4 파일을 확인하세요.')}finally{busy=false;refresh()}}
 $('file').onchange=e=>{openVideo(e.target.files[0]);e.target.value=''};$('stage').ondragover=e=>e.preventDefault();$('stage').ondrop=e=>{e.preventDefault();openVideo(e.dataTransfer.files[0])};$('reuse').onclick=()=>{let a=(isAttack(idx)&&clips[idx===2?4:2].file?clips[idx===2?4:2]:clips.find(a=>a!==s&&a.file));if(a)openVideo(a.file);else say('다른 탭에 영상을 먼저 열어 주세요.')};
-$('fps').onchange=()=>{if(busy||!s.n||s.pts)return;let fps=+$('fps').value;if(fps<1||fps>240)return refresh();if((M(s).length||Object.keys(s.data.points).length)&&!confirm('FPS를 변경하면 시점과 추적점이 초기화됩니다. 계속할까요?'))return refresh();s.loop=null;delete s.data.spin;s.anchor=null;s.data.confirmed=false;s.data.fps=fps;s.data.marks=[];s.data.points={};editHistory=[];s.n=Math.round(s.v.duration*fps);s.f=frame(s,s.v.currentTime);refresh()};
-$('hand').onchange=()=>{if(busy)return;checkpoint();s.data.hand=+$('hand').value;refresh()};
+$('fps').onchange=()=>{if(busy||!s.n||s.pts)return;let fps=+$('fps').value;if(fps<1||fps>240)return refresh();if((M(s).length||s.data.release!=null||s.data.apex!=null||Object.keys(s.data.points).length)&&!confirm('FPS를 변경하면 시점과 추적점이 초기화됩니다. 계속할까요?'))return refresh();s.loop=null;for(const k of ["spin","contact","steps","hands","radius","release","apex"])delete s.data[k];s.anchor=null;s.data.confirmed=false;s.data.fps=fps;s.data.marks=[];s.data.points={};editHistory=[];s.n=Math.round(s.v.duration*fps);s.f=frame(s,s.v.currentTime);refresh()};
+$('hand').onchange=()=>{if(busy)return;checkpoint();delete s.data.hands;s.data.hand=+$('hand').value;refresh()};
 [...joints,...refs.map((x,i)=>(i+1)+' · '+x)].forEach((x,i)=>$('point').add(new Option(x,i)));
 function help(){let i=+$('point').value;$('occluded').disabled=i>=14;$('help').textContent=i>=14?'안테나 교차점 → 안테나 끝 → 네트 상단에서 안쪽 1 m 순으로 찍으세요. 스파이크는 선수 발밑 바닥도 찍으세요.':'정지한 화면에 위치를 표시하고 추적하세요. 10프레임 추적은 현재 지정된 점을 영상 패턴으로 찾습니다. 가림은 직접 체크하고, 오차가 있으면 같은 점을 다시 찍으세요.';draw()}
 $('point').onchange=help;$('edit').ontoggle=help;
-function setPoint(q){if(!s.n||busy||cmp())return;stop();showOverlays=true;let i=+$('point').value;checkpoint();if(i>=14){s.data.ref[i-14]=q;s.data.confirmed=false;}else{let p=s.data.points[s.f]??={};if(q){q.h=$('occluded').checked;p[i]=q}else delete p[i]}
+function setPoint(q){if(!s.n||busy||cmp())return;stop();showOverlays=true;let i=+$('point').value;checkpoint();if(i>=14){s.data.ref[i-14]=q;s.data.confirmed=false;}else{let p=s.data.points[s.f]??={};if(q){q.h=$('occluded').checked;p[i]=q}else delete p[i];if(s.data.hands&&[s.data.hand,s.data.hand-2].includes(i))delete s.data.hands[s.f]}
 if(q&&((i>=14&&i<17)||($('auto').checked&&i>=1&&i<13)))$('point').value=i+1;$('occluded').checked=false;help();refresh()}
 C.onclick=e=>{if(!s.n||cmp()||!s.unmap||busy)return;if(!contactMode()&&!aiming&&!$('edit').open)return play();if(playing){stop();return}let r=C.getBoundingClientRect(),scale=Math.min(r.width/C.width,r.height/C.height),q=s.unmap((e.clientX-r.left-r.width/2)/scale+C.width/2,(e.clientY-r.top-r.height/2)/scale+C.height/2);if(q.x>=0&&q.x<s.v.videoWidth&&q.y>=0&&q.y<s.v.videoHeight){if(contactMode())setContact(q);else if(aiming)selectPlayer(q);else setPoint(q)}};
 $('undo').onclick=()=>{if(busy||!editHistory.length)return;s.data=JSON.parse(editHistory.pop());refresh()};$('remove').onclick=()=>setPoint(null);

@@ -114,10 +114,10 @@ function compareStats(){
  const rows=pair().map(a=>{
    const m=spikeReview.metrics(a),r=strike(a);
    return [showTime(span(a,2,5)),showTime(span(a,2,4)),showTime(span(a,4,5)),m.elbow,
-    m.delay==null?'—':Math.round(m.delay*1000)+' ms',r.kph!=null?r.speed:'—',r.angle||'—'];
+    m.delay==null?'—':Math.round(m.delay*1000)+' ms',r.kph!=null?r.speed:'—',r.angle||'—',...compareStudio(a)];
  });
  return '<table class="duelTable"><thead><tr><th>지표</th><th>A</th><th>B</th></tr></thead><tbody>'+
- ['체공','도약 → 타격','타격 → 착지','팔꿈치','정점 대비 타격','공 속도','비행각'].map((name,i)=>
+ ['체공','도약 → 타격','타격 → 착지','팔꿈치','정점 대비 타격','공 속도','비행각','릴리스 → 도약','공 정점 대비 도약','릴리스 → 타격','골반 → 어깨 정점','팔꿈치 → 손목 정점'].map((name,i)=>
  '<tr><td>'+name+'</td><td>'+rows[0][i]+'</td><td>'+rows[1][i]+'</td></tr>').join('')+'</tbody></table>';
 }
 $('attackA').onclick=()=>tab(2);$('attackB').onclick=()=>tab(4);$('duel').onclick=()=>tab(5);
@@ -326,10 +326,14 @@ function contactReadout(a){
 
 // Only report an incoming apex if the ball is observed on both sides of it.
 function approachTiming(a){
+ const t=Lab.timing(a);
+ if(t.relative!=null)return {f:t.top,ms:t.relative};
+}
+function observedTop(a){
  const take=M(a)[2],hit=M(a)[4];
- if(take==null||hit==null||take>=hit)return;
+ if(hit==null)return;
  const seq=[];
- for(let f=hit-1;f>=0&&hit-f<=600&&sec(a,hit)-sec(a,f)<=1.5;f--){
+ for(let f=hit-1;f>=(a.data.release??0)&&hit-f<=1200&&sec(a,hit)-sec(a,f)<=(a.data.release==null?1.5:5);f--){
   const p=P(a,f)[0];
   if(!trusted(p))break;
   seq.unshift({f,y:p.y});
@@ -337,7 +341,7 @@ function approachTiming(a){
  if(seq.length<5)return;
  const top=seq.reduce((p,q)=>p.y<=q.y?p:q),i=seq.indexOf(top);
  if(i<2||i>seq.length-3||seq[0].y-top.y<4||seq.at(-1).y-top.y<4)return;
- return {f:top.f,ms:Math.round((sec(a,take)-sec(a,top.f))*1000)};
+ return {f:top.f};
 }
 function armPlot(a){
  const start=M(a)[3]??M(a)[2],end=M(a)[4],canvas=$('armPlot');

@@ -3,7 +3,7 @@
 
 <main>
 <header>
- <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v0.12</small></div>
+ <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v0.20</small></div>
  <div class="actions"><button id="guide">사용법</button><button id="settings" aria-label="Google 연결 설정">연결 설정</button>
  <button id="login"><span class="googleMark">G</span> Google 로그인</button></div>
 </header>
@@ -15,7 +15,7 @@
 <nav id="tabs"><button class="on">스파이크</button><button>백토스 A</button><button>백토스 B</button><button>두 토스 비교</button></nav>
 <div class="row workbar">
 <div id="attackTabs" class="tools"><button id="attackA" class="on">스파이크 A</button><button id="attackB">스파이크 B</button><button id="duel">A/B 비교</button></div>
-<span class="sp"></span><div class="tools"><button id="shoot">촬영 가이드</button><button id="diary">성장 기록</button><button id="report" class="primary" disabled>분석 리포트</button></div></div>
+<span class="sp"></span><div class="tools"><select id="profile" aria-label="성장 기록 선수"><option value="1">선수 1</option><option value="2">선수 2</option><option value="3">선수 3</option><option value="4">선수 4</option></select><button id="openDemo">분석 체험</button><button id="shoot">촬영 가이드</button><button id="diary">성장 기록</button><button id="report" class="primary" disabled>분석 리포트</button></div></div>
 <div class="grid"><section>
 <div class="box player"><div class="stage" id="stage"><canvas width="1280" height="720" id="screen"></canvas>
 <div class="empty" id="empty"><svg viewBox="0 0 100 82" fill="none" stroke-width="3" stroke-linecap="round"><path d="M5 67Q36 -22 91 38" stroke="#eb8ba6" stroke-dasharray="3 7"/><path d="M3 76H96M74 74V32M60 50H94M60 55H94M60 60H94" stroke="#966077"/><circle cx="47" cy="16" r="12" fill="#972949" stroke="#ffbbce"/><path d="M40 7Q50 17 40 25M46 16Q55 17 56 10M46 17Q49 25 54 25" stroke="#ffbbce" stroke-width="2"/></svg><strong id="prompt">스파이크 영상을 열어 주세요</strong><small id="sub">영상을 여기에 놓거나 기기에서 선택하세요.</small><div class="row" id="emptyActions"><label class="btn primary" id="openLabel" for="file">기기에서 선택</label><button id="cloudOpen">Google Drive</button></div></div></div>
@@ -30,6 +30,30 @@
 </div>
 <div class="row legend" id="legend"></div><div id="hint"></div></div></div>
 <div id="syncTools" hidden class="box"><div class="tools"><b>타격 동기화</b><button data-sync="0">도약</button><button data-sync="500">타격</button><button data-sync="1000">착지</button></div><p class="note">두 영상의 도약·타격·착지를 각각 0·50·100%에 맞춥니다. 구간별 재생 속도는 다릅니다. 프레임 이동은 A 기준입니다.</p></div>
+<div id="studio" class="box" hidden>
+<div class="row"><h2>토스와 공격 리듬</h2><span class="sp"></span><span class="tag">TIMING</span></div>
+<p class="note">세터 손에서 공이 떨어진 첫 장면을 지정하세요. 공 정점은 타격 전 연속 좌표에서 찾거나 직접 지정합니다.</p>
+<div class="tools"><button id="setRelease" class="primary">릴리스 지정</button><button id="setTop">공 정점 지정</button><button id="autoTop">자동 정점</button><button id="resetSet">연계 초기화</button></div>
+<div class="tools"><select id="setSource" aria-label="연결할 토스"><option value="0">백토스 A</option><option value="1">백토스 B</option></select><button id="linkSet">같은 영상의 토스 복사</button></div>
+<div class="beat" id="events"></div><p id="syncReadout" class="note"></p>
+<details open><summary>어깨·골반 회전과 암스윙</summary>
+<p class="note" id="axisNote"></p><div class="beat" id="peaks"></div>
+<canvas id="motionChart" width="900" height="260" aria-label="동작별 최대 속도에 대한 비율과 시간, 눌러서 이동"></canvas>
+<small id="chartKey">하늘색 골반 · 분홍 어깨 · 노랑 팔꿈치 · 녹색 손목<br>각 속도의 최댓값을 100%로 맞췄습니다. 그래프를 눌러 이동하세요.</small>
+<p id="axisNow" class="note"></p><div id="drill"></div></details>
+<details><summary>마지막 두 걸음</summary>
+<p class="note">도움닫기부터 도약 사이에 발이 닿는 순서대로 세 번 기록하세요. 해당 발목 좌표가 필요합니다.</p>
+<div class="tools"><button id="guessSteps">발 디딤 후보 찾기</button><button id="leftStep">왼발 ＋</button><button id="rightStep">오른발 ＋</button><button id="resetSteps">다시 표시</button></div>
+<div class="beat" id="footEvents"></div><p id="stepReadout" class="note"></p></details>
+<details id="detailHand"><summary>손가락·타격 후보 및 공 회전 실험</summary>
+<p class="note">타격 손을 확인하고 팔꿈치와 손목을 먼저 추적하세요. 현재부터 최대 21프레임을 기기에서 분석합니다. 처음에는 인터넷이 필요합니다.</p>
+<div class="tools"><button id="scanHand">손 관절 21점 추정</button><button id="clearHands">손 추정 지우기</button><button id="haltScan" hidden>분석 중단</button></div>
+<p id="hitReadout" class="note"></p><div class="tools"><button id="showHit">후보 보기</button><button id="applyHit">후보를 타격으로 지정</button></div>
+<p class="note">타격 직후 4~6프레임에 공 중심을 표시하세요. 원본 픽셀로 반지름을 입력해 노란 원을 공에 맞추세요. 화면에 보이는 무늬의 회전만 추정합니다.</p>
+<div class="tools"><label>반지름 <input id="radius" type="number" min="10" max="500" step="1"> px</label><button id="scanSpin">무늬 회전 추정</button></div>
+<p id="scanState" class="note" role="status"></p></details>
+<small>단일 카메라 추정 · 점선은 가림 추정 · 정점 시차는 동작을 시작한 순서와 다를 수 있습니다.</small>
+</div>
 <div id="quick" class="box" hidden>
 <div class="row"><h2>촬영 상태</h2><span class="sp"></span><span class="tag" id="qualityMeta"></span></div>
 <p class="note" id="quality"></p>
@@ -61,7 +85,7 @@
 <p class="note" id="fpsNote"></p><div class="tools"><button id="record">화면 녹화</button></div>
 </details>
 <div class="box"><div class="row"><h2 id="graphHead">공의 이동 궤적</h2><span class="sp"></span><small id="graphUnit">시간에 따른 높이</small></div><canvas id="chart" aria-label="그래프를 눌러 시점 이동" width="1000" height="200"></canvas><small id="graphJump" hidden>그래프를 누르면 해당 장면으로 이동합니다. </small><small id="graphNote"></small></div>
-</section><aside><div class="box"><div class="row"><h2 id="metricTitle">백토스 A</h2><span class="sp"></span><span class="tag">2D ESTIMATE</span></div><div class="stats" id="stats"></div><p class="note" id="method"></p><button id="nextGap" hidden>빠진 공 위치 찾기</button><div id="review" hidden>
+</section><aside><div class="box"><div class="row"><h2 id="metricTitle">백토스 A</h2><span class="sp"></span><span class="tag">ESTIMATE</span></div><div class="stats" id="stats"></div><p class="note" id="method"></p><button id="nextGap" hidden>빠진 공 위치 찾기</button><div id="review" hidden>
 <div class="row"><h2>점프와 암스윙</h2><span class="sp"></span><button id="peak" hidden>골반 정점 보기</button></div>
 <div class="stats" id="spikeMetrics"></div>
 <p class="note" id="timingCue"></p>
@@ -94,6 +118,15 @@
 <a class="note" href="https://www.fivb.com/wp-content/uploads/2025/01/FIVB-Volleyball_Rules2025_2028-EN-v05.pdf" target="_blank" rel="noopener">FIVB 경기 규칙 2.4 · 3.1</a></details></aside></div>
 <footer><div class="row"><a href="./setup.html" target="_blank" rel="noopener">Google 연결 안내</a><a href="./privacy.html" target="_blank" rel="noopener">개인정보 처리 안내</a></div>모든 분석 및 측정값은 단일 카메라 영상 기반 추정치입니다.　<span class="optional">Space 재생 · ← → 프레임 이동 · Z 확대 · [ ] 구간 지정 · L 반복 · 1–6 단계 이동 · Ctrl/⌘ + Z 실행 취소</span></footer>
 </main>
+<dialog id="demoSheet" class="sheet">
+<div class="row"><h2>토스와 암스윙 체험</h2><span class="sp"></span><button data-close>닫기</button></div>
+<small>가상 좌표 · 100 FPS · 개인 측정값이나 권장 자세가 아닙니다.</small>
+<canvas id="demoChart" width="800" height="320" aria-label="토스 비행 곡선, 도약 시점과 네 가지 속도 정점"></canvas>
+<label>공 정점 대비 도약 <output id="demoJumpLabel"></output><input type="range" min="28" max="54" value="37" id="demoJump"></label>
+<label>골반 대비 어깨 회전 정점 <output id="demoTurnLabel"></output><input type="range" min="-9" max="13" value="7" id="demoTurn"></label>
+<p id="demoInsight" aria-live="polite"></p>
+<b>타격 기준 · 속도 정점 순서</b><div id="demoPeaks"></div>
+<small>슬라이더를 움직여 보세요. 음수는 기준보다 앞선 시점입니다. 체험 결과는 저장되지 않습니다.</small></dialog>
 <dialog id="cameraGuide" class="sheet"><div class="row"><h2>촬영 가이드</h2><span class="sp"></span><button data-close>닫기</button></div>
 <svg viewBox="0 0 460 148" aria-label="카메라는 코트 옆에서 선수의 이동 방향에 수직으로 설치" role="img">
 <rect x="18" y="10" width="424" height="78" fill="#23313a" stroke="#627e87"/><path d="M230 4V93" stroke="#ffabc3" stroke-width="4"/><path d="M125 124L30 15H340Z" fill="#6bcfd9" opacity=".1"/>
@@ -107,8 +140,8 @@
 <p id="summaryStatus" role="status" class="note"></p></dialog>
 <dialog id="historySheet" class="sheet"><div class="row"><h2>성장 기록</h2><span class="sp"></span><button data-close>닫기</button></div>
 <p class="note">분석 리포트에서 직접 추가한 결과만 이 브라우저에 남습니다. Google 계정과 무관하며 이 브라우저를 함께 쓰는 사람도 볼 수 있습니다.</p>
-<select id="trendField" aria-label="변화 그래프 지표"></select><canvas id="trend" width="900" height="240"></canvas><p id="trendSummary"></p><div id="logList"></div>
-<button id="clearHistory">전체 기록 삭제</button></dialog>
+<p id="patterns" class="note"></p><select id="trendField" aria-label="변화 그래프 지표"></select><canvas id="trend" width="900" height="240"></canvas><p id="trendSummary"></p><div id="logList"></div>
+<button id="clearHistory">선택 선수 기록 삭제</button></dialog>
 <dialog id="setup"><form id="configForm">
 <div class="row"><h2>Google 연결 설정</h2><span class="sp"></span><button type="button" id="dismiss">닫기</button></div>
 <div class="settingsInfo"><b id="configState"></b><p id="origin" class="note"></p></div>
@@ -122,12 +155,15 @@
 <p><a href="./setup.html" target="_blank" rel="noopener">설정 방법 보기 ↗</a></p>
 <p class="error" id="configError" role="alert"></p><div class="row"><button type="button" id="resetConfig" hidden>저장 설정 초기화</button><span class="sp"></span><button class="primary" type="submit" id="applyConfig">이 탭에 적용</button></div></form></dialog>
 <dialog id="info"><h2>경기 영상 분석 순서</h2><ol><li>스파이크 또는 토스 탭을 고른 뒤 기기 영상이나 Google Drive에서 파일을 선택하세요. 시작할 시점에서 ‘선수 선택’을 누르고 선수의 몸통을 찍은 뒤 관절 분석을 실행하세요. 점선은 신뢰도가 낮거나 가려진 관절의 추정값입니다.</li><li>각 탭에서 영상을 엽니다. 한 파일에 여러 장면이 있다면 다른 탭의 ‘같은 영상 불러오기’를 사용하세요. 원래 촬영 속도로 재생되는 영상이 필요합니다.</li><li>시작점과 끝점을 차례로 지정하면 반복 재생을 켤 수 있습니다. 고관절 또는 공 그래프를 누르면 해당 시점으로 이동합니다. 스파이크는 ‘동작 시점 추천’에서 후보를 한 장면씩 보고 적용하세요. 공이 보이지 않을 때는 손목 최고점을 타격 후보로 제시합니다.</li><li>원하는 프레임에서 단계 옆 ＋를 누르세요. 등록한 단계 이름을 누르면 해당 시점으로 이동합니다. 백토스의 릴리스는 공이 손에서 떨어지는 첫 프레임, 도착은 공격수가 공을 치는 순간입니다.</li><li>‘추적점 · 기준 길이 설정’에서 기준점 세 곳을 선택해 화면을 찍습니다. 스파이크는 기준점을 생략해도 픽셀 단위의 높이 변화를 볼 수 있습니다. 기준이 보이지 않으면 거리 계산은 생략하세요.</li><li>공과 관절을 선택해 화면에 표시하세요. 다음 관절로 자동 전환할 수 있습니다. ‘10프레임 추적’은 이전 영상 조각을 찾아 위치를 추정합니다. 빠른 움직임이나 가림이 있으면 한 프레임씩 확인해 수정하세요. 가림은 직접 지정합니다.</li><li>타격을 지정하고 ‘접촉점 찍기’를 누른 뒤 손과 공이 실제로 맞닿은 곳을 누르세요. 공 중심과 접촉점은 별도로 표시합니다. 가려져 있다면 추측해서 찍지 마세요. 타격 이후 연속된 공 중심으로 화면상 비행각과 속도를 추정합니다.</li>
-<li>스파이크 A와 B를 각각 열어 도약, 타격, 착지를 지정하고 A/B 비교를 누르세요. 분석 리포트에서 결과를 PDF로 내려받거나 이 브라우저의 성장 기록에 추가할 수 있습니다.</li><li>두 토스의 릴리스와 도착이 지정되면 비행 진행률에 맞춰 나란히 봅니다. 화면 녹화는 표시한 궤적과 단계별 연습 포인트를 영상 위에 넣어 무음으로 저장합니다. 그래프는 이 플레이어에서 확인하세요. 페이지를 닫기 전에 탭마다 좌표를 저장하세요. 다시 열 때 같은 영상과 좌표 파일을 함께 불러옵니다.</li></ol><button class="primary" onclick="this.parentNode.close()">확인</button></dialog><div hidden id="msg" role="status"></div>
+<li>스파이크의 토스와 공격 리듬에서 세터 릴리스를 표시하고 속도 정점을 눌러 이동하세요. 이전 기록의 2D 기울기를 수평 회전으로 해석하지 마세요. 발 디딤부터 타격까지 선수 관절 분석을 다시 실행하면 깊이 추정값이 추가됩니다.</li><li>스파이크 A와 B를 각각 열어 도약, 타격, 착지를 지정하고 A/B 비교를 누르세요. 분석 리포트에서 결과를 PDF로 내려받거나 이 브라우저의 성장 기록에 추가할 수 있습니다.</li><li>두 토스의 릴리스와 도착이 지정되면 비행 진행률에 맞춰 나란히 봅니다. 화면 녹화는 표시한 궤적과 단계별 연습 포인트를 영상 위에 넣어 무음으로 저장합니다. 그래프는 이 플레이어에서 확인하세요. 페이지를 닫기 전에 탭마다 좌표를 저장하세요. 다시 열 때 같은 영상과 좌표 파일을 함께 불러옵니다.</li></ol><button class="primary" onclick="this.parentNode.close()">확인</button></dialog><div hidden id="msg" role="status"></div>
 <script src="./config.js"></script>
 <script src="./app.js"></script>
 <script src="./spike.js"></script>
 <script src="./motion.js"></script>
 <script src="./reports.js"></script>
+<script src="./chain.js"></script>
+<script src="./focus.js"></script>
+<script src="./studio.js"></script>
 <script src="./pose.js"></script>
 <script src="./device.js"></script>
 <script src="./cloud.js"></script>

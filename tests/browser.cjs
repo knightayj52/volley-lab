@@ -97,6 +97,16 @@ const fixture={clientId:'654321-localtest.apps.googleusercontent.com',apiKey:'AI
   }
   if(width===390&&process.env.VOLLEY_SHOTS)await ui.screenshot({path:path.join(process.env.VOLLEY_SHOTS,'mobile.png')});
  }
+ await ui.locator('#openDemo').click();
+ assert.equal(await ui.locator('#demoJumpLabel').innerText(),'-80 ms');
+ assert.equal(await ui.locator('#demoTurnLabel').innerText(),'+70 ms');
+ await ui.locator('#demoTurn').press('Home');
+ assert.equal(await ui.locator('#demoPeaks b').first().innerText(),'어깨');
+ await ui.locator('#demoJump').press('End');
+ assert.equal(await ui.locator('#demoJumpLabel').innerText(),'+90 ms');
+ if(process.env.VOLLEY_SHOTS)await ui.screenshot({path:path.join(process.env.VOLLEY_SHOTS,'demo.png')});
+ await ui.locator('#demoSheet [data-close]').click();
+ assert.equal(await ui.evaluate(()=>s.n),0);
  // Exercise the inspector using coordinate-only input. No media is loaded.
  await ui.setViewportSize({width:375,height:812});
  await ui.evaluate(()=>{
@@ -121,6 +131,38 @@ const fixture={clientId:'654321-localtest.apps.googleusercontent.com',apiKey:'AI
  await ui.locator('#peak').click();assert((await ui.locator('#time').innerText()).includes('25 / 60'));
  await ui.locator('#loopStart').click();await ui.locator('#next').click();
  await ui.locator('#loopEnd').click();assert.equal(await ui.locator('#repeat').getAttribute('aria-pressed'),'true');
+ await ui.evaluate(()=>seek(7));
+ await ui.locator('#setRelease').click();
+ await ui.evaluate(()=>seek(19));
+ await ui.locator('#setTop').click();
+ assert((await ui.locator('#syncReadout').innerText()).includes('-133 ms'));
+ await ui.locator('#events button').filter({hasText:'릴리스'}).click();
+ assert.equal(await ui.evaluate(()=>s.f),7);
+ await ui.locator('#studio details summary').nth(1).click();
+ for(const [f,id] of [[7,'leftStep'],[10,'rightStep'],[12,'leftStep']]){
+  await ui.evaluate(f=>seek(f),f);
+  await ui.locator('#'+id).click();
+ }
+ assert((await ui.locator('#stepReadout').innerText()).includes('135 px'));
+ await ui.locator('#detailHand summary').click();
+ await ui.locator('#radius').fill('20');await ui.locator('#radius').press('Tab');
+ assert.equal(await ui.evaluate(()=>s.data.radius),20);
+ await ui.evaluate(()=>{
+  for(let f=0;f<26;f++){
+   const p=P(s,f);p[2]={x:170,y:195};
+   for(const [k,mid] of [[8,12],[2,18]]){
+    const rad=1/(1+Math.exp(mid-f));
+    p[k].world=[0,0,0];p[k+1].world=[.3*Math.cos(rad),0,.3*Math.sin(rad)];
+   }
+  }
+  refresh();
+ });
+ assert((await ui.locator('#axisNote').innerText()).includes('수평 회전'));
+ await ui.locator('#peaks button').filter({hasText:'어깨'}).click();
+ assert.equal(await ui.evaluate(()=>s.f),18);
+ await ui.locator('#motionChart').click();
+ if(process.env.VOLLEY_SHOTS)await ui.locator('#studio').screenshot({path:path.join(process.env.VOLLEY_SHOTS,'studio.png')});
+ console.log('PASS browser · interactive sandbox, release, apex, timeline, feet, ball radius, rotation peak and graph seek');
  for(const width of [320,375,390,768,1280]){
   await ui.setViewportSize({width,height:812});
   assert(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'analysis overflow '+width);
@@ -131,6 +173,41 @@ const fixture={clientId:'654321-localtest.apps.googleusercontent.com',apiKey:'AI
   for(let i=0;i<5;i++)(s.data.points[25+i]??={})[0]={x:230+i*40,y:130+10*i};
   s.data.ref=[{x:0,y:200},{x:0,y:120},{x:100,y:200}];refresh();
  });
+ // Only a model stub and generated coordinate data, no video source.
+ await ui.route('https://cdn.jsdelivr.net/**/vision_bundle.mjs',route=>route.fulfill({
+  contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},
+  body:`export const FilesetResolver={forVisionTasks:async()=>({})};
+  export const HandLandmarker={createFromOptions:async()=>({detect:()=>({
+   landmarks:[Array.from({length:21},()=>({x:.5,y:.5}))]
+  })})};`
+ }));
+ await ui.evaluate(()=>{
+  window.originalMove=moveTo;moveTo=async(a,f)=>{a.f=f};
+  window.originalDraw=CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage=()=>{};
+  seek(23);
+ });
+ await ui.locator('#scanHand').click();
+ await ui.waitForFunction(()=>!busy);
+ assert.equal(await ui.evaluate(()=>s.data.hands[25].length),21);
+ assert.equal(await ui.evaluate(()=>s.f),23);
+ await ui.evaluate(()=>{
+  for(let f=23;f<=25;f++)P(s,f)[0]={x:220,y:125+(f-25)*6};
+  for(let f=26;f<=29;f++)P(s,f)[0]={x:220+(f-25)*40,y:125+(f-25)*10};
+  refresh();
+ });
+ await ui.locator('#showHit').click();
+ assert.equal(await ui.evaluate(()=>s.f),25);
+ assert((await ui.locator('#hitReadout').innerText()).includes('손 관절'));
+ await ui.locator('#applyHit').click();
+ await ui.locator('#scanSpin').click();await ui.waitForFunction(()=>!busy);
+ assert((await ui.locator('#scanState').innerText()).includes('추정 보류'));
+ await ui.evaluate(()=>{
+  CanvasRenderingContext2D.prototype.drawImage=window.originalDraw;
+  moveTo=window.originalMove;
+  delete P(s,23)[0];delete P(s,24)[0];
+ });
+ console.log('PASS browser · mock hand detector, 21-point overlay, contact preview, acceptance and low-contrast spin rejection');
  await ui.locator('#plane').check();
  assert((await ui.locator('#strikeCards').innerText()).includes('km/h'));
  assert(await ui.locator('#armPlot').isVisible());
@@ -148,6 +225,10 @@ const fixture={clientId:'654321-localtest.apps.googleusercontent.com',apiKey:'AI
  assert((await ui.locator('#trendSummary').innerText()).includes('km/h'));
  if(process.env.VOLLEY_SHOTS)await ui.screenshot({path:path.join(process.env.VOLLEY_SHOTS,'trend.png')});
  await ui.locator('#historySheet [data-close]').click();
+ await ui.locator('#profile').selectOption('2');
+ await ui.locator('#diary').click();assert.equal(await ui.locator('.logEntry').count(),0);
+ await ui.locator('#historySheet [data-close]').click();
+ await ui.locator('#profile').selectOption('1');
  await ui.locator('#attackB').click();
  await ui.evaluate(()=>{
   const a=clips[2];

@@ -40,7 +40,7 @@ const ctx=vm.createContext({document,assert,console,Blob,File,URL,Option:functio
  }});
 ctx.window=ctx;
 const run=s=>vm.runInContext(s,ctx);
-for(const file of ['config.js','app.js','spike.js','motion.js','reports.js','pose.js','device.js','cloud.js'])run(read(file));
+for(const file of ['config.js','app.js','spike.js','motion.js','reports.js','chain.js','focus.js','studio.js','pose.js','device.js','cloud.js'])run(read(file));
 run(`
 assert.equal(idx,2);assert.equal(ready(),false);
 $('login').onclick();assert($('setup').open);$('dismiss').onclick();
@@ -205,6 +205,8 @@ run(`
 `);
 console.log('PASS: flight vector and calibration, manual contact/RPM, invalid imports, ball confidence, interpolation and dual spike synchronization');
 
+run(read('tests/advanced.js'));
+console.log('PASS: rotation wrap and velocity order, VFR, toss timing, footwork, profiles, hand contact, spin, new records and rejection paths');
 (async()=>{
  ids.clientId.value='123456-fake.apps.googleusercontent.com';
  ids.apiKey.value='AIza'+'X'.repeat(35);ids.projectNumber.value='123456';

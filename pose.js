@@ -14,12 +14,15 @@ async function getPoseEngine(){
  return poseEngine
 }
 function candidates(result,w,h){
- return result.landmarks.map(lm=>{
+ return result.landmarks.map((lm,index)=>{
   const points={};
   for(const [n,j] of bodyParts.entries()){
    const p=lm[j];
    if(!p||!(p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1))continue;
    points[n+1]={x:Math.round(p.x*w*10)/10,y:Math.round(p.y*h*10)/10,a:true,h:(p.visibility??1)<.6};
+   const world=result.worldLandmarks?.[index]?.[j];
+   if([2,3,8,9].includes(n+1)&&world&&[world.x,world.y,world.z].every(Number.isFinite))
+    points[n+1].world=[world.x,world.y,world.z].map(v=>+v.toFixed(5));
   }
   const torso=[2,3,8,9].map(j=>points[j]).filter(Boolean);
   if(torso.length<3||torso.filter(p=>!p.h).length<2)return null;
@@ -126,7 +129,7 @@ $('estimate').onclick=async()=>{
    await moveTo(s,f);if(abortPose)break;
    cx.drawImage(s.v,0,0,image.width,image.height);
    const best=closest(candidates(model.detect(image),s.v.videoWidth,s.v.videoHeight),target,count===0);
-   const group=s.data.points[f]??={};
+   const group=s.data.points[f]??={};if(s.data.hands)delete s.data.hands[f];
    for(const k in group)if(k!=='0'&&group[k].a)delete group[k];
    if(best){
     for(const k in best.points)if(!group[k])group[k]=best.points[k];

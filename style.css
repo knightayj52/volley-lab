@@ -133,3 +133,21 @@ header:has(.linked)+.connectionBar #connection:before{background:#62e6ab}
 #armPlot{display:block;background:#15151c;border-radius:9px;width:100%;margin:10px 0 6px;cursor:crosshair}
 #armPlotHint{display:block;margin-bottom:12px}
 #qualityMeta,#ballSource{letter-spacing:0}
+
+#studio details{margin:12px 0;padding:12px;background:#111218}
+#studio summary{font-size:14px;color:#f6f5f8;font-weight:650;cursor:pointer}
+#studio .tools{margin-top:10px}
+#studio .beat{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.beat button{flex:1 1 90px;display:grid;gap:3px;justify-items:start;font-size:13px;padding:10px;background:#242630;border-color:#363845;font-variant-numeric:tabular-nums}
+.beat button:hover{border-color:var(--pink)}
+#motionChart{width:100%;background:#17181e;border-radius:8px;cursor:crosshair}
+#drill p{border-left:3px solid var(--red);padding:5px 12px;font-size:13px;color:#e3dfe3}
+#radius{width:78px}
+#studio .note,#patterns{line-height:1.75;overflow-wrap:anywhere}
+#demoSheet label{display:block;margin-top:10px;font-weight:650}
+#demoSheet output{float:right;color:var(--pink)}
+#demoSheet input{width:100%;accent-color:var(--pink)}
+#demoPeaks{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:10px 0}
+#demoPeaks div{padding:9px 1px;border-radius:9px;text-align:center;background:#282832}
+#demoPeaks small{display:block;font-size:11px}
+#demoSheet p{line-height:1.7}
