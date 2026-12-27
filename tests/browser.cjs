@@ -126,6 +126,52 @@ const fixture={clientId:'654321-localtest.apps.googleusercontent.com',apiKey:'AI
   assert(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'analysis overflow '+width);
  }
  console.log('PASS browser · simulated coordinates, proposal preview, accept, jump to peak, loop controls');
+ await ui.setViewportSize({width:390,height:844});
+ await ui.evaluate(()=>{
+  for(let i=0;i<5;i++)(s.data.points[25+i]??={})[0]={x:230+i*40,y:130+10*i};
+  s.data.ref=[{x:0,y:200},{x:0,y:120},{x:100,y:200}];refresh();
+ });
+ await ui.locator('#plane').check();
+ assert((await ui.locator('#strikeCards').innerText()).includes('km/h'));
+ assert(await ui.locator('#armPlot').isVisible());
+ await ui.locator('#armPlot').click();
+ await ui.locator('#setContact').click();
+ await ui.locator('#screen').click({position:{x:150,y:50}});
+ assert((await ui.locator('#contactNote').innerText()).includes('직접 표시'));
+ await ui.locator('#shoot').click();await ui.locator('#cameraGuide [data-close]').click();
+ await ui.locator('#report').click();
+ assert((await ui.locator('#summaryView').innerText()).includes('공 속도'));
+ await ui.locator('#addLog').click();
+ await ui.locator('#summarySheet [data-close]').click();
+ await ui.locator('#diary').click();assert.equal(await ui.locator('.logEntry').count(),1);
+ await ui.locator('#trendField').selectOption('velocity');
+ assert((await ui.locator('#trendSummary').innerText()).includes('km/h'));
+ if(process.env.VOLLEY_SHOTS)await ui.screenshot({path:path.join(process.env.VOLLEY_SHOTS,'trend.png')});
+ await ui.locator('#historySheet [data-close]').click();
+ await ui.locator('#attackB').click();
+ await ui.evaluate(()=>{
+  const a=clips[2];
+  Object.defineProperties(s.v,{videoWidth:{value:600},videoHeight:{value:560},duration:{value:2}});
+  s.n=a.n;s.data=structuredClone(a.data);s.data.marks=[2,5,10,15,20,33];delete s.data.contact;refresh();
+ });
+ await ui.locator('#duel').click();
+ await ui.locator('[data-sync="500"]').click();
+ assert.deepEqual(await ui.evaluate(()=>pair().map(a=>a.f)),[25,20]);
+ await ui.locator('#report').click();
+ const dl=ui.waitForEvent('download',{timeout:5000});
+ await ui.locator('#exportPdf').click();
+ const pdf=await dl,bytes=fs.readFileSync(await pdf.path());
+ assert(bytes.subarray(0,8).toString()==='%PDF-1.4'&&bytes.length>20000);
+ assert(bytes.toString('latin1').match(/\/Type \/Page /g).length>=2);
+ if(process.env.VOLLEY_SHOTS)await pdf.saveAs(path.join(process.env.VOLLEY_SHOTS,'volley-test.pdf'));
+ await ui.locator('#addLog').click();await ui.locator('#summarySheet [data-close]').click();
+ await ui.locator('#diary').click();assert.equal(await ui.locator('.logEntry').count(),3);
+ ui.once('dialog',d=>d.accept());await ui.locator('.logEntry button').first().click();
+ assert.equal(await ui.locator('.logEntry').count(),2);
+ ui.once('dialog',d=>d.accept());await ui.locator('#clearHistory').click();
+ assert.equal(await ui.locator('.logEntry').count(),0);
+ await ui.locator('#historySheet [data-close]').click();
+ console.log('PASS browser · plane gate, manual contact, guide, sync, coaching report, PDF export and history add/filter/delete');
  assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);
  console.log('PASS browser · four tabs, five viewport widths, no unhandled errors or live service calls');
  }finally{await browser.close()}

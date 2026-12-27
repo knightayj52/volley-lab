@@ -83,3 +83,53 @@ header:has(.linked)+.connectionBar #connection:before{background:#62e6ab}
  #setup .row:last-child .sp{display:none}
  #setup .row:last-child button{flex:auto}
 }
+
+/* Analysis workbench */
+.ver{color:#ed92b0;font:600 11px monospace}
+.workbar{margin:0 0 14px;gap:7px}
+.workbar button,.box #atHit,.logEntry button{font-size:13px;padding:8px 10px}
+#attackTabs{background:#111218;border:1px solid #33333d;padding:4px;border-radius:12px;gap:3px}
+#attackTabs button{border:none;background:transparent;color:#bfc0ce;font-weight:600}
+#attackTabs button.on{background:#552237;color:#ffcee1}
+#quick .verify{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px}
+.verify input{min-width:18px;height:18px;margin:0}
+#qualityMeta,#ballSource{font-size:12px;letter-spacing:0}
+#calStatus{color:var(--pink);margin-bottom:0}
+#impact .stats,#ballPanel .tools,#spin .tools{margin:12px 0}
+#strikeCards .stat{flex-basis:45%}
+#strikeCards .value{font-size:17px}
+#armTips p+p{padding-top:8px;border-top:1px solid #603449}
+#spin{padding:10px;margin-top:12px;background:#121318}
+#spin input{font-size:16px}
+.duelTable{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.duelTable :is(td,th){text-align:right;border-bottom:1px solid #33353f;padding:9px 2px}
+.duelTable :is(td,th):first-child{text-align:left;color:var(--dim)}
+.duelTable :is(td,th):nth-child(2){color:#80d8ff}
+.duelTable :is(td,th):nth-child(3){color:#ff9bbb}
+.sheet{width:min(94vw,620px);max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:0 20px 20px}
+.sheet>.row:first-child{position:sticky;top:0;padding:17px 0 12px;background:#191a22;border-bottom:1px solid var(--edge);z-index:1}
+.sheet h2{font-size:20px}
+.sheet h3,.sheet li::marker{color:var(--pink)}
+.sheet svg,.sheet canvas{width:100%;margin-top:16px;background:#101117;border-radius:10px}
+.sheet #trendField{max-width:100%;font-size:16px}
+.sheet li{line-height:1.7}
+.reportGrid{display:grid;grid-template-columns:1fr auto;gap:1px 0;overflow-wrap:anywhere}
+.reportGrid>*{padding:9px 11px;background:#101116}
+.reportGrid b{text-align:right;color:#94e4ff;font-variant-numeric:tabular-nums}
+.logEntry{border-top:1px solid var(--edge);padding:12px 0}
+#trendSummary{color:#95def9}
+#clearHistory{color:var(--pink)}
+@media(max-width:650px){
+ .workbar{display:grid;grid-template-columns:1fr}
+ .workbar .sp{display:none}
+ .workbar button{flex:1;padding:6px 3px;font-size:12px}
+ .workbar #attackTabs button{min-height:33px}
+ .sheet{padding:0 14px 14px}
+ .sheet .tools button{flex:auto}
+ .ver{display:none}
+}
+@media(min-width:651px) and (max-width:950px){#phaseBox{grid-column:1/-1}}
+
+#armPlot{display:block;background:#15151c;border-radius:9px;width:100%;margin:10px 0 6px;cursor:crosshair}
+#armPlotHint{display:block;margin-bottom:12px}
+#qualityMeta,#ballSource{letter-spacing:0}

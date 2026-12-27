@@ -14,7 +14,7 @@ const ids={};
 for(const [,id] of html.matchAll(/\sid="([^"]+)"/g)){assert(!ids[id],id);ids[id]=element()}
 ids.tabs.children=Array.from({length:4},element);
 ids.rate.value='.25';
-const document={getElementById(k){assert.ok(ids[k],'missing '+k);return ids[k]},createElement:element,querySelector:()=>null,addEventListener:empty,head:element()};
+const document={getElementById(k){assert.ok(ids[k],'missing '+k);return ids[k]},createElement:element,querySelectorAll:()=>[],querySelector:()=>null,addEventListener:empty,head:element()};
 const calls=[];let chosen,auth,record;
 class Picker{
  setDeveloperKey(){return this}setAppId(){return this}setOAuthToken(){return this}setLocale(){return this}
@@ -40,7 +40,7 @@ const ctx=vm.createContext({document,assert,console,Blob,File,URL,Option:functio
  }});
 ctx.window=ctx;
 const run=s=>vm.runInContext(s,ctx);
-for(const file of ['config.js','app.js','spike.js','pose.js','device.js','cloud.js'])run(read(file));
+for(const file of ['config.js','app.js','spike.js','motion.js','reports.js','pose.js','device.js','cloud.js'])run(read(file));
 run(`
 assert.equal(idx,2);assert.equal(ready(),false);
 $('login').onclick();assert($('setup').open);$('dismiss').onclick();
@@ -96,7 +96,7 @@ run(`
  const m=spikeReview.metrics(a);
  assert.equal(m.peak,24);assert.equal(m.rise,'60 px');assert.equal(m.elbow,'180°');
  assert.equal(m.speed,'50 px/s');assert(Math.abs(m.delay-2/30)<1e-6);
- a.data.ref=[q(0,500),q(0,340),q(200,500)];
+ a.data.confirmed=true;a.data.ref=[q(0,500),q(0,340),q(200,500)];
  assert.equal(spikeReview.metrics(a).rise,'30 cm');
  assert.equal(spikeReview.metrics(a).speed,'0.25 m/s');
  a.data.points[25][7].h=true;
@@ -142,6 +142,68 @@ run(`
 }
 `);
 console.log('PASS: six candidates, manual priority, evidence gaps, jump/arm units, variable time, loop boundaries, graph and toss gaps');
+
+run(`
+{
+ const old=s, oldB=clips[4],q=(x,y)=>({x,y});
+ const a=blank(2);a.n=120;a.file={name:'sample',size:100};a.name='sample';
+ Object.assign(a.v,{videoWidth:800,videoHeight:600,duration:2});
+ a.data.fps=60;a.data.hand=7;a.data.marks=[2,10,20,25,30,46];
+ a.data.ref=[q(0,300),q(0,220),q(100,300)];
+ a.data.points[30]={0:q(200,230),3:q(180,285),5:q(190,255),7:q(200,225),9:q(150,370)};
+ a.data.points[25]={3:q(170,285),5:q(190,260),7:q(177,230)};
+ for(let i=1;i<=7;i++)a.data.points[30+i]={0:q(200+20*i,230+15*i)};
+ for(let i=21;i<30;i++)(a.data.points[i]??={})[0]=q(150+i,200+(25-i)**2);
+ assert.equal(approachTiming(a).ms,-83);
+ a.data.points[28][0].h=true;assert(!approachTiming(a));
+ a.data.points[28][0].h=false;
+ const raw=strike(a);
+ assert.equal(raw.speed,'1500 px/s');assert.equal(raw.kph,undefined);
+ assert.equal(raw.angle,'하향 36.9°');
+ a.data.confirmed=true;
+ assert.equal(strike(a).speed,'54.0 km/h');assert.equal(strike(a).net,70);
+ assert.equal(strike(a).wristGap,5);
+ a.data.points[32][0].h=true;assert.equal(strike(a).speed,undefined);
+ delete a.data.points[32][0].h;
+ a.data.points[32][0].quality=17;assert.equal(strike(a).speed,undefined);
+ delete a.data.points[32][0].quality;
+ a.data.points[32][0].y+=200;assert.equal(strike(a).speed,undefined);
+ a.data.points[32][0].y-=200;
+ a.data.ref[1]=q(211,300);assert.equal(strike(a).kph,undefined);
+ a.data.ref[1]=q(0,220);
+ a.pts=Array.from({length:120},(_,i)=>i/60+(i%2)*.003);
+ for(let i=1;i<=7;i++){
+  const dt=sec(a,30+i)-sec(a,30);a.data.points[30+i][0]=q(200-1200*dt,230-900*dt);
+ }
+ assert.equal(strike(a).angle,'상향 36.9°');assert.equal(strike(a).speed,'54.0 km/h');
+ a.pts=null;
+ s=clips[2]=a;refresh();
+ seek(30);$('setContact').onclick();assert(contactMode());setContact(q(198,235));
+ assert(contactReadout(a)[0].includes('왼쪽 2 px'));assert.equal(contactReadout(a).length,3);
+ setSpin('start');seek(42);setSpin('end');$('turns').value=2;$('turns').onchange();
+ assert(Math.abs(spinResult(a)-600)<1e-6);
+ s.data.spin.turns=4;assert.equal(spinResult(a),undefined);
+ s.data.spin.turns=2;
+ const record=JSON.parse(JSON.stringify(snapshot()));restoreRecord(record);
+ assert(!s.data.confirmed);assert.equal(s.data.spin.turns,2);assert.equal(s.data.contact.x,198);
+ record.data.contact.f=39;assert.throws(()=>restoreRecord(record));
+ record.data.contact.f=30;record.data.spin.turns=-1;assert.throws(()=>restoreRecord(record));
+ record.data.spin.turns=1;record.data.points[32][0].quality=123;assert.throws(()=>restoreRecord(record));
+ seek(31);mark(4);assert(!s.data.contact);assert(!s.data.spin);$('undo').onclick();
+ delete a.data.points[32][0];seek(32);fillGap();assert(P(a,32)[0].filled);assert(!trusted(P(a,32)[0]));
+ assert(!strike(a).speed);assert(ballIssues(a).includes(32));$('undo').onclick();assert(!P(a,32)[0]);
+ const pix=new Uint8Array(40*40*4);assert.equal(patchQuality(pix,pix,20,20,20,20,5,40),0);
+ for(let j=0;j<40*40;j++)pix[j*4]=j%255;
+ assert(patchQuality(pix,pix,20,20,20,20,5,40)>65);
+ const b=blank(4);b.n=120;Object.assign(b.v,{videoWidth:800,videoHeight:600,duration:4});
+ b.data.marks=[2,5,9,12,18,25];clips[4]=b;tab(5);
+ assert(ready());seek(0);assert.equal(a.f,20);assert.equal(b.f,9);
+ seek(500);assert.equal(a.f,30);assert.equal(b.f,18);
+ step(1);assert.equal(a.f,31);seek(1000);assert.equal(a.f,46);assert.equal(b.f,25);
+ tab(2);s=clips[2]=old;clips[4]=oldB;refresh();
+}
+`);
+console.log('PASS: flight vector and calibration, manual contact/RPM, invalid imports, ball confidence, interpolation and dual spike synchronization');
 
 (async()=>{
  ids.clientId.value='123456-fake.apps.googleusercontent.com';

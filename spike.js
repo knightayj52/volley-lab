@@ -56,7 +56,7 @@ const spikeReview = (() => {
     if(!jump)return null;
     const {take,land,plant,stride,leg,air}=jump,k=a.data.hand;
     const raised=air.filter(q=>q.t>take.t&&visible(q.p[k])&&visible(q.p[k-4])&&q.p[k].y<q.p[k-4].y);
-    const contact=best(raised.filter(q=>visible(q.p[0])&&distance(q.p[0],q.p[k])<leg*.4),
+    const contact=best(raised.filter(q=>trusted(q.p[0])&&distance(q.p[0],q.p[k])<leg*.4),
         q=>-distance(q.p[0],q.p[k]));
     const hit=contact||best(raised,q=>-q.p[k].y);
     const draw=hit&&best(air.filter(q=>q.t>take.t&&q.t<hit.t&&visible(q.p[k])&&
@@ -77,7 +77,7 @@ const spikeReview = (() => {
     });
   }
   function metrics(a){
-    const [, ,take,draw,hit,land]=M(a),k=a.data.hand,at=P(a,hit),b=basis(a);
+    const [, ,take,draw,hit,land]=M(a),k=a.data.hand,at=P(a,hit),b=calibrated(a);
     const out={elbow:angle(at[k-4],at[k-2],at[k]),duration:span(a,3,4)};
     if(windowFits(a,take,land)){
       const frames=[];
@@ -115,7 +115,7 @@ const spikeReview = (() => {
 
 let reviewDraft=null;
 function renderReview(){
-  const show=idx===2&&!!s.n;
+  const show=isAttack(idx)&&!!s.n;
   $('reviewTools').hidden=$('review').hidden=!show;
   reviewDraft=null;$('proposals').hidden=true;
   $('suggest').disabled=busy;
@@ -135,7 +135,7 @@ function renderReview(){
   $('reviewHint').textContent='도움닫기 전부터 착지 뒤까지 관절을 분석한 후 후보를 검토하세요.';
 }
 $('suggest').onclick=()=>{
-  if(busy||cmp()||idx!==2||!s.n)return;
+  if(busy||cmp()||!isAttack(idx)||!s.n)return;
   stop();const result=spikeReview.suggest(s);
   $('proposals').hidden=true;reviewDraft=null;
   if(!result){
@@ -158,7 +158,7 @@ $('proposalList').onclick=e=>{
   if(f!=null){stop();seek(f)}
 };
 $('accept').onclick=()=>{
-  if(!reviewDraft||idx!==2||busy)return;
+  if(!reviewDraft||!isAttack(idx)||busy)return;
   stop();checkpoint();s.data.marks=reviewDraft;refresh();
   say('검토한 시점이 적용되었습니다. ＋로 수정하거나 실행 취소할 수 있습니다.');
 };

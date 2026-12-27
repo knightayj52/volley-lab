@@ -95,7 +95,7 @@ function selectPlayer(q){
  $('promptAI').textContent=fmt(sec(s,s.f))+'에서 선수를 선택했습니다. 분석할 길이를 고르고 시작하세요.'
 }
 $('pickPlayer').onclick=()=>{
- if(busy||!s.n||cmp())return;stop();aiming=!aiming;$('edit').open=false;refreshAI();draw()
+ if(busy||!s.n||cmp())return;stop();contactTarget=null;aiming=!aiming;$('edit').open=false;refreshAI();draw()
 };
 $('overlays').onclick=()=>{if(!busy){showOverlays=!showOverlays;refreshAI();draw()}};
 $('cancelAI').onclick=()=>{abortPose=true;$('promptAI').textContent='분석을 중단하고 있습니다.'};

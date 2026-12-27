@@ -8,7 +8,7 @@ function snapshot(){
 function checkSize(n){if(n>4800000)throw Error('4.8 MB 이하의 분석 기록만 열거나 저장할 수 있습니다.')}
 function restoreRecord(r){
  if(busy||cmp()||!s.file)throw Error('분석할 영상을 먼저 여세요.');
- if(!r||r.i!==idx||r.name!==s.name||r.size!==s.file.size||
+ if(!r||(r.i!==idx&&!(isAttack(idx)&&isAttack(r.i)))||r.name!==s.name||r.size!==s.file.size||
    (r.width!=null&&(s.v.videoWidth!==r.width||s.v.videoHeight!==r.height||Math.abs(s.v.duration-r.duration)>.05)))
   throw Error('기록을 저장할 때 사용한 탭과 원본 영상이 맞는지 확인하세요.');
  const bad=()=>{throw Error('분석 기록의 형식이나 좌표가 잘못되었습니다.')};
@@ -21,9 +21,21 @@ function restoreRecord(r){
  for(const f of d.marks)if(f!=null){if(!valid(f)||f<last)bad();last=f}
  const point=p=>{
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.y<0||p.x>s.v.videoWidth||p.y>s.v.videoHeight)bad();
-  return {x:p.x,y:p.y,h:!!p.h,a:!!p.a}
+  if(p.quality!=null&&(!Number.isInteger(p.quality)||p.quality<0||p.quality>100))bad();
+  return {x:p.x,y:p.y,h:!!p.h,a:!!p.a,...(p.quality!=null?{quality:p.quality}:{}),...(p.filled?{filled:true}:{})}
  };
  const safe={marks:d.marks.slice(),hand:d.hand,fps:d.fps,ref:d.ref.map(p=>p?point(p):null),points:{}};
+ safe.confirmed=false;
+ if(d.contact!=null){
+  if(!isAttack(idx)||!valid(d.contact.f)||d.contact.f!==safe.marks[4])bad();
+  const {x,y}=point(d.contact);
+  safe.contact={x,y,f:d.contact.f};
+ }
+ if(d.spin&&isAttack(idx)){
+  const {start,end,turns}=d.spin;
+  if(!valid(start)||start<(safe.marks[4]??Infinity)||end!=null&&(!valid(end)||end<=start)||turns!=null&&(!Number.isInteger(turns)||turns<1||turns>100))bad();
+  safe.spin={start,end,turns};
+ }
  for(const [f,ps] of Object.entries(d.points)){
   if(!valid(+f)||String(+f)!==f||!ps||typeof ps!=='object')bad();
   const group=safe.points[f]={};
@@ -137,7 +149,7 @@ function restoreRecord(r){
   stop();expire();
   if(clear){
    for(const a of clips)if(a.file)URL.revokeObjectURL(a.v.src);
-   clips=[0,1,2].map(blank);tab(2);zoom=false;refresh();
+   clips=[0,1,2,3,4].map(blank);tab(2);zoom=false;refresh();
   }
   notice('이 앱에서 로그아웃했습니다.')
  }
