@@ -21,3 +21,65 @@ header{border-bottom:1px solid var(--edge)}header em{color:var(--pink)}header bu
 .stage.portrait{aspect-ratio:4/5;max-height:78vh;max-width:min(100%,62.4vh);margin:auto}
 @media(max-width:760px){header{height:auto;min-height:66px;padding:12px 0}.titlebar{margin:14px 0 8px}.brand img{width:28px}.actions{gap:4px}header button{padding:7px 8px;font-size:12px}#sources{gap:5px}#sources>*{font-size:12px;padding:7px}#emptyActions>*{font-size:12px}nav button{padding:10px 5px}.stage:not(.portrait){aspect-ratio:16/9}#screen{object-fit:contain}.empty .row{gap:6px}.empty svg{max-height:22%}.controls{padding:10px}.googleMark{display:none}}
 @media(max-width:405px){.brand b{font-size:14px}.brand{gap:5px}.titlebar h1{font-size:20px}.titlebar .tag{font-size:9px}#settings{font-size:11px}header button{padding:6px}.empty strong{font-size:15px}#openLabel,#cloudOpen{padding:7px 10px}.actions {margin-left:auto}}
+
+.connectionBar{margin:10px 0;gap:6px}
+#connection{color:#bdc0cc}
+#connection:before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;background:#888b97;border-radius:50%;vertical-align:1px}
+header:has(.linked)+.connectionBar #connection:before{background:#62e6ab}
+#setup{width:min(94vw,500px);max-height:92dvh;padding:20px}
+#setup h2{font-size:19px}
+#setup .settingsInfo{background:#111219;padding:12px 14px;border:1px solid var(--edge);border-radius:10px;margin-top:12px}
+#setup #origin{margin-bottom:0}
+#setup input{font-size:16px}
+#setup .remember{display:flex;align-items:center;gap:9px;cursor:pointer;margin:16px 0 5px}
+#setup #remember{width:20px;height:20px;margin:0;cursor:pointer}
+#resetConfig{color:var(--pink)}
+#configError:empty{display:none}
+@media(max-width:500px){#setup{padding:15px}#setup button{font-size:13px;padding:9px}.connectionBar small{font-size:11px}}
+#review,#reviewTools,.loop{border-top:1px solid var(--edge);margin-top:13px;padding-top:12px}
+#review .stat{flex-basis:44%;min-width:0}
+#spikeMetrics .value{font-size:16px}
+#peak,#suggest,#nextGap{padding:7px 10px;font-size:13px;color:var(--pink)}
+#timingCue{color:#a6e1ff}
+#proposalList{display:grid;gap:5px}
+#proposalList button{display:flex;justify-content:space-between;gap:5px;align-items:center;text-align:left;font-size:12px;padding:8px}
+#proposalList small{font-size:11px;text-align:right}
+#proposalList span{font-variant-numeric:tabular-nums}
+#chart{cursor:crosshair;touch-action:manipulation}
+#graphJump,#loopNote{color:#a6e1ff;font-variant-numeric:tabular-nums}
+#loopNote:empty{display:none}
+@media(max-width:650px){
+ #bar{height:24px;margin:4px 0}
+ .tools button,.tools select,.tools .btn,.phase button+button{min-height:40px;min-width:36px}
+ .loop{padding-top:8px;margin-top:8px}
+ .loop button{flex:1;padding:5px}
+ #loopNote{flex-basis:100%}
+ #chart{height:106px}
+ #point{max-width:100%}
+ #analyze .tools button,.loop button{font-size:13px}
+ #review .stat{min-width:0}
+ #phases{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #phases .phase button{padding:8px 6px}
+ .phase small{font-size:11px}
+ .tools select,input[type=number]{font-size:16px}
+ #rate{font-size:13px}
+}
+@media(max-width:365px){
+ #sources{width:100%}
+ #sources>*{flex:1;text-align:center}
+ .empty #sub{display:none}
+ nav button{font-size:12px;padding:9px 3px}
+ #phases .phase small{overflow-wrap:anywhere}
+}
+@media(max-width:500px){
+ .controls>.tools:not(.loop){display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:6px}
+ .controls>.tools:not(.loop) .sp{display:none}
+ .controls #zoom{grid-column:1/4}
+ .controls #play{min-width:0}
+ .controls #rate{width:100%;min-width:72px}
+ .controls #time{font-size:12px}
+ #name{max-width:32%}
+ #setup .row:last-child{gap:5px}
+ #setup .row:last-child .sp{display:none}
+ #setup .row:last-child button{flex:auto}
+}

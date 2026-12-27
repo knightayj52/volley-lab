@@ -8,14 +8,14 @@ function element(){
  const css=new Set();
  return {innerHTML:'',hidden:false,open:false,textContent:'',value:'0',v:0,children:[],selectedOptions:[{textContent:'공'}],
  classList:{toggle(k,on){if(on)css.add(k);else css.delete(k)},contains:k=>css.has(k)},
- getContext:()=>brush,add:empty,addEventListener:empty,showModal(){this.open=true},close(){this.open=false},pause:empty,appendChild:empty}
+ setAttribute:empty,getContext:()=>brush,add:empty,addEventListener:empty,showModal(){this.open=true},close(){this.open=false},pause:empty,appendChild:empty}
 }
 const ids={};
 for(const [,id] of html.matchAll(/\sid="([^"]+)"/g)){assert(!ids[id],id);ids[id]=element()}
 ids.tabs.children=Array.from({length:4},element);
 ids.rate.value='.25';
 const document={getElementById(k){assert.ok(ids[k],'missing '+k);return ids[k]},createElement:element,querySelector:()=>null,addEventListener:empty,head:element()};
-const calls=[];let chosen,auth;
+const calls=[];let chosen,auth,record;
 class Picker{
  setDeveloperKey(){return this}setAppId(){return this}setOAuthToken(){return this}setLocale(){return this}
  setOrigin(){return this}addView(){return this}setTitle(){return this}setCallback(cb){this.cb=cb;return this}
@@ -32,13 +32,15 @@ const ctx=vm.createContext({document,assert,console,Blob,File,URL,Option:functio
  if(url.includes('spaces=drive'))return json({files:[]});
  if(url.includes('/upload/'))return json({id:'written'});
  if(url.includes('fields=id'))return json({id:'new-folder'});
+ if(record&&url.includes('fields=name'))return json({name:'test.json',size:record.length,mimeType:'application/json'});
+ if(record&&url.includes('alt=media'))return new Response(record);
  if(url.includes('fields=name'))return json({name:'test.mp4',size:'1',mimeType:'video/mp4'});
  if(url.includes('alt=media'))return new Response('x');
  throw Error(url)
  }});
 ctx.window=ctx;
 const run=s=>vm.runInContext(s,ctx);
-for(const file of ['config.js','app.js','pose.js','cloud.js'])run(read(file));
+for(const file of ['config.js','app.js','spike.js','pose.js','device.js','cloud.js'])run(read(file));
 run(`
 assert.equal(idx,2);assert.equal(ready(),false);
 $('login').onclick();assert($('setup').open);$('dismiss').onclick();
@@ -65,6 +67,82 @@ assert.equal(flight(s).score,'100.0%');s.data.points[8][0].x+=21;assert.equal(fl
 s.data.points[8][0].x++;assert.equal(flight(s).score,'96.8%');s.data.points[8][0].h=true;assert.equal(flight(s).score,undefined);
 tab(2);
 `);
+run(`
+{
+ // Pure coordinate fixture. The ground is y=500, body marker y=300 at rest.
+ const a=blank(2);
+ a.n=60;
+ const q=(x,y)=>({x,y});
+ for(let f=0;f<60;f++){
+  const up=f>=15&&f<33;
+  const lift=up?30+60*(1-((f-24)/9)**2):0;
+  const y=300-lift+(f===12?25:0);
+  const wrist=q(220,125+(f-25)**2);
+  a.data.points[f]={
+   8:q(180,y),9:q(220,y),12:q(f===7?90:175,500-lift),13:q(225,500-lift),
+   3:q(220,195),5:f===19?q(250,170):q(220,160),7:wrist
+  };
+ }
+ a.data.points[26][0]=q(221,125);
+ const draft=spikeReview.suggest(a);
+ assert.deepEqual(draft.candidate,[7,12,15,19,26,33]);
+ assert.equal(draft.count,1);
+ a.data.points[26][0].h=true;assert.equal(spikeReview.suggest(a).candidate[4],25);
+ a.data.points[26][0].h=false;
+ const marks=[null,null,16,null,27,32];const merged=spikeReview.merge(marks,draft.candidate);
+ assert.deepEqual(merged,[7,12,16,19,27,32]);
+ assert.equal(spikeReview.merge([null,null,22],draft.candidate)[3],null);
+ a.data.marks=draft.candidate;
+ const m=spikeReview.metrics(a);
+ assert.equal(m.peak,24);assert.equal(m.rise,'60 px');assert.equal(m.elbow,'180°');
+ assert.equal(m.speed,'50 px/s');assert(Math.abs(m.delay-2/30)<1e-6);
+ a.data.ref=[q(0,500),q(0,340),q(200,500)];
+ assert.equal(spikeReview.metrics(a).rise,'30 cm');
+ assert.equal(spikeReview.metrics(a).speed,'0.25 m/s');
+ a.data.points[25][7].h=true;
+ assert.equal(spikeReview.metrics(a).speed,undefined);
+ a.data.points[24][9].h=true;
+ assert.equal(spikeReview.metrics(a).peak,undefined);
+ assert.equal(spikeReview.suggest(a),null);
+ a.data.points[24][9].h=false;
+ a.data.points[25][7].h=false;
+ a.data.hand=6;
+ assert.equal(spikeReview.suggest(a).candidate[4],null);
+ assert.equal(spikeReview.metrics(a).speed,undefined);
+ a.data.hand=7;
+ a.pts=Array.from({length:60},(_,i)=>i/30+(i>24?.005:0));
+ assert(Math.abs(spikeReview.metrics(a).delay-2/30-.005)<1e-6);
+ a.pts=null;
+ const original=s;
+ a.data.marks=[];a.v.videoWidth=600;a.v.videoHeight=560;
+ a.v.duration=2;
+ s=clips[2]=a;
+ refresh();
+ $('suggest').onclick();
+ assert.deepEqual(s.data.marks,[]);
+ $('accept').onclick();
+ assert.deepEqual(s.data.marks,draft.candidate);
+ $('peak').onclick();assert.equal(s.f,24);
+ $('undo').onclick();assert.deepEqual(s.data.marks,[]);
+ seek(5);loopPoint(true);seek(4);loopPoint(false);
+ assert(!s.loop.enabled);
+ seek(11);loopPoint(false);
+ assert(s.loop.enabled);
+ s.v.currentTime=11/30;assert(!loopReached(s));
+ s.v.currentTime=12/30;assert(loopReached(s));
+ $('repeat').onclick();assert(!s.loop.enabled);
+ assert.equal(chartSeek(89),0);assert.equal(chartSeek(959),59);
+ for(const p of Object.values(a.data.points)){p[12].y=500;p[13].y=500}
+ assert.equal(spikeReview.suggest(a),null);
+ s=clips[2]=original;
+ tab(0);$('nextGap').onclick();assert.equal(s.f,8);
+ delete s.data.points[6];refresh();$('nextGap').onclick();assert.equal(s.f,6);
+ tab(2);
+ assert(!JSON.stringify(snapshot()).includes('loop'));
+}
+`);
+console.log('PASS: six candidates, manual priority, evidence gaps, jump/arm units, variable time, loop boundaries, graph and toss gaps');
+
 (async()=>{
  ids.clientId.value='123456-fake.apps.googleusercontent.com';
  ids.apiKey.value='AIza'+'X'.repeat(35);ids.projectNumber.value='123456';
@@ -75,7 +153,14 @@ tab(2);
  await ids.cloudSave.onclick();
  const sent=calls.find(([url])=>url.includes('/upload/'))[1].body;
  assert(sent.includes('application/json'));assert(!sent.includes('test-only'));assert(!sent.includes('video/mp4'));
+ for(const k of ['clientId','apiKey','projectNumber','test-only','example@example.invalid'])assert(!sent.includes(k));
+ record=sent.split('Content-Type: application/json; charset=UTF-8\r\n\r\n').at(-1).split('\r\n--')[0];
+ assert.equal(JSON.parse(record).data.marks[4],14);
  assert.equal(calls.length,4);
+ run('s.data.marks[4]=15');
+ await ids.cloudLoad.onclick();
+ assert.equal(run('s.data.marks[4]'),14);
+ record=null;
  run('openVideo=async file=>{window.opened=file.name}');
  await ids.drive.onclick();assert.equal(ctx.opened,'test.mp4');
  ids.logout.onclick();assert.equal(ids.login.hidden,false);assert(!run('ready()'));
@@ -85,5 +170,5 @@ tab(2);
  assert.equal(times.length,153);assert(Math.abs(times[62]-62/30)<.001);
  console.log('Video timing check passed');
  }
- console.log('PASS: UI state, phase timing, pose mapping, distance threshold, restore validation, simulated OAuth / Picker / Drive save and logout');
+ console.log('PASS: UI state, phase timing, pose mapping, distance threshold, restore validation, simulated OAuth / Picker / Drive save, restore and logout');
 })().catch(err=>{console.error(err);process.exitCode=1});

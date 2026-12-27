@@ -33,25 +33,82 @@ function restoreRecord(r){
 }
 (()=>{
  const scope='https://www.googleapis.com/auth/drive.file';
- let config={...window.VOLLEY_GOOGLE},session=null,expiry,op=false,oauthBusy=false,serial=0;
- const valid=c=>/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(c.clientId)&&/^AIza[\w-]{28,50}$/.test(c.apiKey)&&/^\d{5,20}$/.test(c.projectNumber);
+ const {fields,valid,select}=deviceSettings;
+ const defaults=select(window.VOLLEY_GOOGLE);
+ let config=defaults,session=null,expiry,op=false,oauthBusy=false,serial=0;
+ let saved=false,storageError=false,writing=false,driveChecked=false;
  const notice=t=>{$('cloudProgress').textContent=t;$('cloudProgress').hidden=!t};
+ const inputKeys=()=>Object.fromEntries(fields.map(k=>[k,$(k).value.trim()]));
+ function status(){
+  const mode=saved?'이 브라우저에 저장됨':config!==defaults?'이 탭에서만 사용':valid(config)?'사이트 기본 설정':'설정 필요';
+  $('connection').textContent=[mode,session?'로그인됨':'로그인 전',driveChecked?'Drive 파일 읽기 확인':''].filter(Boolean).join(' · ');
+  $('settings').classList.toggle('linked',valid(config));
+  $('configState').textContent=mode;
+  $('storageNote').hidden=!storageError;
+  $('resetConfig').hidden=!(saved||storageError||config!==defaults);
+ }
+ function scrub(){
+  for(const k of fields) $(k).value='';
+ }
+ function buttonLabel(){
+  $('applyConfig').textContent=$('remember').checked?'저장하고 적용':saved?'저장본 삭제 후 이 탭에 적용':'이 탭에 적용';
+ }
  function setup(){
-  if(busy||op||oauthBusy)return;
-  stop();
-  for(const k of ['clientId','apiKey','projectNumber'])$(k).value=config[k]||'';
+  if(busy||op||oauthBusy||writing)return;
+  stop();scrub();status();
+  $('remember').checked=saved;buttonLabel();
+  for(const k of fields){
+   $(k).required=!valid(config);
+   $(k).placeholder=valid(config)?'변경할 때만 입력':'입력 필요';
+  }
   $('origin').textContent=location.protocol==='file:'?'Google 연결은 GitHub Pages 또는 localhost에서 실행하세요.':'승인된 JavaScript 원본  '+location.origin;
   $('configError').textContent='';$('setup').showModal()
  }
+ function lock(value){
+  writing=value;
+  for(const k of [...fields,'dismiss','remember','applyConfig','resetConfig','settings','login','drive','cloudOpen','cloudSave','cloudLoad'])$(k).disabled=value;
+ }
+ function apply(next){
+  const changed=fields.some(k=>config[k]!==next[k]);
+  if(changed){expire();driveChecked=false}
+  config=next;scrub();$('setup').close();status();
+  if(valid(config))prepareLogin();
+ }
  $('settings').onclick=setup;
- $('dismiss').onclick=()=>$('setup').close();
- $('configForm').onsubmit=e=>{
-  e.preventDefault();
-  const next=Object.fromEntries(['clientId','apiKey','projectNumber'].map(k=>[k,$(k).value.trim()]));
-  if(!valid(next))return $('configError').textContent='OAuth 웹 클라이언트 ID, 웹 API 키, 숫자로 된 프로젝트 번호를 확인하세요.';
-  if(next.clientId.split('-')[0]!==next.projectNumber)return $('configError').textContent='같은 프로젝트에서 발급한 클라이언트 ID와 프로젝트 번호를 사용하세요.';
-  if(session)logout(false);
-  config=next;$('setup').close();prepareLogin();notice('설정이 적용되었습니다. Google 로그인 버튼을 누르세요.');
+ $('setup').onclose=scrub;
+ $('setup').oncancel=e=>{if(writing)e.preventDefault()};
+ $('dismiss').onclick=()=>{scrub();$('setup').close()};
+ $('remember').onchange=buttonLabel;
+ $('resetConfig').onclick=async()=>{
+  if(writing||!confirm('이 브라우저의 저장 설정과 이 탭의 Google 연결을 지울까요? 열린 영상과 분석 기록은 유지됩니다.'))return;
+  lock(true);
+  try{
+   if(saved||storageError)await deviceSettings.clear();
+   saved=false;storageError=false;expire();apply(defaults);
+   notice('연결 설정을 초기화했습니다. 다른 탭의 임시 연결은 해당 탭을 닫으면 사라집니다.');
+  }catch{
+   $('configError').textContent='저장본을 지우지 못했습니다. 브라우저의 사이트 데이터 설정을 확인하세요.';
+  }finally{lock(false)}
+ };
+ $('configForm').onsubmit=async e=>{
+  e.preventDefault();if(writing)return;
+  const next=inputKeys(),remember=$('remember').checked;
+  for(const k of fields)if(!next[k])next[k]=config[k];
+  const error=$('configError');error.textContent='';
+  if(!valid(next))return error.textContent='웹 클라이언트 ID, 제한된 API 키, 프로젝트 번호 형식과 세 값이 같은 프로젝트인지 확인하세요.';
+  if(!remember&&saved&&!confirm('이 브라우저의 저장본을 삭제하고 현재 탭에서만 사용할까요?'))return;
+  lock(true);
+  try{
+   if(remember)await deviceSettings.save(next);
+   else if(saved)await deviceSettings.clear();
+   if(remember||saved)storageError=false;
+   saved=remember;apply(next);
+   const text=remember?'이 브라우저에 설정을 저장했습니다.':'이 탭에 설정을 적용했습니다.';
+   notice(text+(session?'':' Google 로그인을 누르세요.'));
+  }catch{
+   storageError=true;status();
+   error.textContent=remember?'설정을 저장하지 못했습니다. 기억하기를 끄고 이 탭에서 사용해 보세요.':'저장본을 삭제하지 못했습니다. 설정이 변경되지 않았습니다.';
+  }finally{lock(false)}
  };
  function script(url,ready){
   if(ready())return Promise.resolve();
@@ -71,7 +128,7 @@ function restoreRecord(r){
   return gis
  }
  function expire(){
-  serial++;clearTimeout(expiry);session=null;
+  serial++;clearTimeout(expiry);session=null;driveChecked=false;status();
   $('account').textContent='';$('driveStatus').hidden=true;$('login').hidden=false;
  }
  function logout(clear=true){
@@ -90,7 +147,7 @@ function restoreRecord(r){
   return session
  }
  async function login(after){
-  if(oauthBusy||op||busy)return;
+  if(oauthBusy||op||busy||writing)return;
   if(!valid(config))return setup();
   if(location.protocol==='file:')return notice('Google 연결은 GitHub Pages나 localhost에서 열어야 합니다.');
   if(!window.google?.accounts?.oauth2){
@@ -118,7 +175,7 @@ function restoreRecord(r){
       session={token:r.access_token,until:Date.now()+ttl,sub:user.sub};
       expiry=setTimeout(()=>{expire();notice('Google 연결 시간이 끝났습니다. 분석은 유지됩니다. Drive를 쓰려면 다시 로그인하세요.')},ttl);
       $('account').textContent='Google Drive  ·  '+user.email;
-      $('driveStatus').hidden=false;$('login').hidden=true;oauthBusy=false;notice('');
+      $('driveStatus').hidden=false;$('login').hidden=true;oauthBusy=false;status();notice('');
       if(after)after();
      }catch{failure('계정 확인에 실패했습니다. 이메일 권한과 Google 설정을 확인하세요.')}
     }
@@ -139,7 +196,7 @@ function restoreRecord(r){
   return response
  }
  async function action(fn){
-  if(op||busy)return;
+  if(op||busy||writing)return;
   if(cmp())return say('개별 영상 탭을 선택하세요.');
   if(!session||Date.now()>session.until){expire();return login(()=>action(fn))}
   stop();op=true;
@@ -182,7 +239,7 @@ function restoreRecord(r){
   notice('선택한 파일을 가져오고 있습니다.');
   const blob=await (await api(path+'?alt=media&supportsAllDrives=true',opt)).blob();
   if(s!==origin||busy||cmp())throw Error('분석 탭이 변경됐습니다. 원래 탭에서 다시 불러오세요.');
-  notice('');
+  driveChecked=true;status();notice('');
   if(kind==='record'){checkSize(blob.size);restoreRecord(JSON.parse(await blob.text()));return}
   await openVideo(new File([blob],meta.name,{type:meta.mimeType}))
  }
@@ -208,5 +265,17 @@ function restoreRecord(r){
  $('drive').onclick=$('cloudOpen').onclick=()=>action(a=>openDrive(a,'video'));
  $('cloudLoad').onclick=()=>action(a=>openDrive(a,'record'));
  $('cloudSave').onclick=()=>action(saveDrive);
- prepareLogin();
+ async function restoreSettings(){
+  status();
+  if(!('indexedDB' in window)||!window.crypto?.subtle){
+   storageError=true;status();return;
+  }
+  lock(true);
+  try{
+   const stored=await deviceSettings.read();
+   if(stored){config=stored;saved=true}
+  }catch{storageError=true}
+  finally{lock(false);status();prepareLogin()}
+ }
+ restoreSettings();
 })();

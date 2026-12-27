@@ -77,6 +77,7 @@ function relativeGraph(){
   if(prev&&prev.f===q.f-1)line(gc,prev,now,blue,4,prev.h||q.h);
   dot(gc,now,3,q.h?yellow:blue);prev={...now,f:q.f,h:q.h}
  }
+ chartRange(89,959,start,start+T,t=>frame(s,t));
  const x=X(sec(s,s.f));
  if(x>=89&&x<=959)line(gc,{x,y:15},{x,y:160},pink,3);
  $('graphNote').textContent=fmt(sec(s,ref))+'의 고관절 중점을 기준으로 한 픽셀 변화입니다. 실제 점프 높이와 다를 수 있습니다.'

@@ -16,7 +16,12 @@ function frame(a,t){if(!a.pts)return clamp(Math.floor(t*a.data.fps+1e-5),0,a.n-1
 function checkpoint(){editHistory.push(JSON.stringify(s.data));if(editHistory.length>18)editHistory.shift()}
 function basis(a){let [o,v,u]=a.data.ref;if(!o||!u||!v)return;let x=u.x-o.x,y=u.y-o.y,h=(v.x-o.x)/.8,k=(v.y-o.y)/.8,d=x*k-y*h;if(Math.abs(d)<25)return;let real=p=>({x:((p.x-o.x)*k-(p.y-o.y)*h)/d,y:((p.y-o.y)*x-(p.x-o.x)*y)/d}),px=p=>({x:o.x+p.x*x+p.y*h,y:o.y+p.x*y+p.y*k});return {real,px}}
 const target={x:.5,y:.7},hip=p=>p[8]&&p[9]?{x:(p[8].x+p[9].x)/2,y:(p[8].y+p[9].y)/2,h:p[8].h||p[9].h}:null;
-function flight(a){let b=basis(a),l=M(a)[2],r=M(a)[4],T=span(a,2,4),start=P(a,l)[0],end=P(a,r)[0],o={b,l,r,T};if(!T||!b||!start||start.h||r-l>18000)return o;
+function flight(a){let b=basis(a),l=M(a)[2],r=M(a)[4],T=span(a,2,4),start=P(a,l)[0],end=P(a,r)[0],o={b,l,r,T};if(!T||!b||r-l>18000)return o;
+if(!start||start.h){
+ o.total=r-l+1;o.n=0;
+ for(let f=l;f<=r;f++){const q=P(a,f)[0];if(q&&!q.h)o.n++}
+ return o;
+}
 let p=b.real(start);o.ideal=f=>{let t=sec(a,f)-sec(a,l);return {x:p.x+(.5-p.x)*t/T,y:p.y+(.7-p.y)*t/T+4.905*t*(T-t)}};
 o.gap=f=>{let q=b.real(P(a,f)[0]),w=o.ideal(f);return Math.hypot(q.x-w.x,q.y-w.y)};
 let total=r-l+1,n=0,ok=0,auto=0;for(let f=l;f<=r;f++){let c=P(a,f)[0];if(!c||c.h)continue;n++;if(c.a)auto++;if(o.gap(f)<=.21+1e-9)ok++}
@@ -48,7 +53,55 @@ let metrics=sp?'체공 '+ds(span(a,2,5))+'   /   도약~타격 '+ds(span(a,2,4))
 ctx.fillStyle='#150c16dd';ctx.fillRect(X+17,C.height-155,W-34,94);ctx.fillStyle='#a12951';ctx.fillRect(X+17,C.height-155,6,94);text(ctx,metrics,X+34,C.height-119,pink,22);ctx.fillStyle=white;ctx.font='500 21px system-ui';ctx.fillText('연습 포인트  ·  '+cue,X+34,C.height-83,W-66)}
 let note='단일 카메라 추정치'+(Object.values(p).some(x=>x.h)?'  ·  점선 관절은 가림 추정':'')+(Object.values(p).some(x=>x.a)?'  ·  자동 추적 추정':'');ctx.fillStyle='#090b11d0';ctx.fillRect(X+17,C.height-55,Math.min(W-34,575),39);text(ctx,note,X+30,C.height-28,white,18);ctx.restore()}
 function phaseAt(a){let best=-1;M(a).forEach((f,i)=>{if(f!=null&&f<=a.f&&(best<0||f>=M(a)[best]))best=i});return best}
+let chartSeek=null;
+function chartRange(left,right,from,to,map){
+ if(!(to>from))return;
+ chartSeek=x=>map(from+(to-from)*clamp((x-left)/(right-left),0,1));
+ $('graphJump').hidden=false;
+}
+G.onclick=e=>{
+ if(!chartSeek||busy||!ready())return;
+ const r=G.getBoundingClientRect();
+ stop();seek(chartSeek((e.clientX-r.left)*G.width/r.width));
+};
+function updateLoop(){
+ const a=s.loop||{},complete=a.start!=null&&a.end>a.start;
+ $('loop').hidden=cmp()||!s.n;
+ $('repeat').disabled=!complete;$('clearLoop').disabled=a.start==null;
+ $('repeat').classList.toggle('on',!!a.enabled);
+ $('repeat').textContent=a.enabled?'반복 ON':'반복 OFF';
+ $('repeat').setAttribute('aria-pressed',String(!!a.enabled));
+ $('loopNote').textContent=a.start==null?'':fmt(sec(s,a.start))+' → '+(complete?fmt(sec(s,a.end)):'끝점을 지정하세요');
+}
+function loopPoint(start){
+ if(!s.n||busy||cmp())return;
+ stop();
+ if(start)s.loop={start:s.f,enabled:false};
+ else if(s.loop?.start==null||s.f<=s.loop.start)return say('시작점보다 뒤의 프레임을 끝점으로 지정하세요.');
+ else Object.assign(s.loop,{end:s.f,enabled:true});
+ updateLoop();
+}
+$('loopStart').onclick=()=>loopPoint(true);
+$('loopEnd').onclick=()=>loopPoint(false);
+$('repeat').onclick=()=>{
+ if(!busy&&!cmp()&&s.loop?.end!=null){s.loop.enabled=!s.loop.enabled;updateLoop()}
+};
+$('clearLoop').onclick=()=>{if(!busy&&!cmp()){s.loop=null;updateLoop()}};
+$('nextGap').onclick=()=>{
+ if(busy||cmp()||idx===2)return;
+ const o=flight(s);
+ if(!o.total)return;
+ for(let i=1;i<=o.total;i++){
+  const f=o.l+((s.f>=o.l&&s.f<=o.r?s.f-o.l+i:i-1)%o.total);
+  const p=P(s,f)[0];
+  if(!p||p.h){
+   stop();seek(f);$('edit').open=true;$('point').value='0';$('occluded').checked=false;aiming=false;refreshAI();help();
+   say(p?'가림으로 표시한 공입니다. 보이는 경우에만 수정하세요.':'공이 보이면 화면에서 중심을 찍으세요.');return;
+  }
+ }
+};
 function graph(){
+ chartSeek=null;$('graphJump').hidden=true;
  if(idx===2&&(!basis(s)||!s.data.ref[3]||M(s)[2]==null||M(s)[5]==null))return relativeGraph();
 
 let sp=idx===2,sets=cmp()?clips.slice(0,2):[s],series=[],all=[];
@@ -61,14 +114,19 @@ if(!all.length){text(gc,sp?'도약·착지, 기준점과 양쪽 고관절을 지
 let lo=Math.min(...all.map(q=>q.x)),hi=Math.max(...all.map(q=>q.x)),bot=Math.min(...all.map(q=>q.y))-.05,top=Math.max(...all.map(q=>q.y))+.05,xy=q=>({x:84+875*(q.x-lo)/(hi-lo||1),y:155-133*(q.y-bot)/(top-bot)});
 for(let j=0;j<=3;j++){let y=155-j*133/3;line(gc,{x:82,y},{x:960,y},'#393a43',1);text(gc,(bot+(top-bot)*j/3).toFixed(2),6,y+7,'#b9bbc6',19);text(gc,(lo+(hi-lo)*j/3).toFixed(cmp()?0:2),64+875*j/3,191,'#b9bbc6',19)}
 for(let [curve,col,dashed] of series){curve.forEach((q,i)=>{let p=curve[i-1];if(p&&p.f===q.f-1)line(gc,xy(p),xy(q),col,dashed?2:4,dashed||p.h||q.h);if(!dashed)dot(gc,xy(q),3,col)})}
+chartRange(84,959,lo,hi,t=>cmp()?t*10:frame(s,t+sec(s,M(s)[2])));
 let xx=cmp()?progress*100:sec(s,s.f)-sec(s,M(s)[2]);if(xx>=lo&&xx<=hi)line(gc,xy({x:xx,y:bot}),xy({x:xx,y:top}),pink,2)}
 function stats(){
 let sp=idx===2,h='',duration=t=>t?t.toFixed(3)+'초':'—',stat=(k,v,w='')=>'<div class="stat '+w+'"><small>'+k+'</small><b class="value">'+(v||'—')+'</b></div>';
 $('metricTitle').textContent=labels[idx];$('phaseBox').hidden=cmp();$('edit').hidden=cmp();
 if(sp){h=stat('전체 체공시간',duration(span(s,2,5)),'wide')+stat('도약 → 타격',duration(span(s,2,4)))+stat('타격 → 착지',duration(span(s,4,5)));$('method').textContent='양발이 뜬 첫 프레임부터 첫발이 닿을 때까지 측정합니다.'}
-else{for(let a of cmp()?clips.slice(0,2):[s]){let o=flight(a),pre=cmp()?labels[a.i]+' · ':'';h+=stat(pre+'정확도',o.score)+stat(pre+'비행시간',duration(o.T))+stat('목표 이탈'+(o.dir?'　'+o.dir:''),o.delta,'wide');if(o.total)h+='<small>유효 '+o.n+'/'+o.total+'프레임 · 범위 안 '+o.ok+' · 자동 추적 '+o.auto+'</small>'}
+else{for(let a of cmp()?clips.slice(0,2):[s]){let o=flight(a),pre=cmp()?labels[a.i]+' · ':'';h+=stat(pre+'정확도',o.score)+stat(pre+'비행시간',duration(o.T))+stat('목표 이탈'+(o.dir?'　'+o.dir:''),o.delta,'wide');if(o.ideal)h+='<small>유효 '+o.n+'/'+o.total+'프레임 · 범위 안 '+o.ok+' · 자동 추적 '+o.auto+'</small>'}
 $('method').textContent=cmp()?'각 릴리스부터 도착까지를 0~100%로 맞춰 비교합니다.':'목표는 안테나 안쪽 0.5 m, 네트 위 0.7 m입니다. 공 지름 21 cm를 허용 오차로 적용합니다.'}
 $('stats').innerHTML=h;
+const o=!sp&&!cmp()&&s.n?flight(s):null;
+$('nextGap').hidden=!o?.total||o.n===o.total;
+if(!$('nextGap').hidden)$('nextGap').textContent='공 누락·가림 '+(o.total-o.n)+'개 · 다음 위치';
+updateLoop();renderReview();
 $('legend').innerHTML='<span style="color:#80d8ff">● 관절'+(sp?' · 고관절 경로':'')+'</span><span>┄ 가림 추정 관절</span>'+(sp?'<span style="color:#ff8cac">━ 타격 손목</span><span>● 공</span>':'<span style="color:#ff8cac">┄ 기준 포물선</span><span style="color:#62e6ab">● 범위 안</span><span style="color:#ffd06a">● 초과</span>')}
 function phases(){if(cmp())return;$('phases').innerHTML=modes().map(([k,en],i)=>'<div class="phase"><button onclick="go('+i+')">'+k+'<small>'+en+'</small><small>'+(M(s)[i]!=null?fmt(sec(s,M(s)[i])):'미지정')+'</small></button><button aria-label="'+k+' 시점 지정" onclick="mark('+i+')">＋</button></div>').join('')}
 let preview=-1;
@@ -94,13 +152,24 @@ function refresh(){if(typeof refreshAI==='function')refreshAI();stats();phases()
 function place(a,f){a.f=clamp(Math.round(f),0,a.n-1);a.v.currentTime=sec(a,a.f)+.25*((a.f<a.n-1?sec(a,a.f+1):a.v.duration)-sec(a,a.f))}
 function seek(f){if(!ready()||busy)return;preview=-1;if(cmp()){progress=clamp(f/1000,0,1);for(let a of clips.slice(0,2))place(a,frame(a,sec(a,M(a)[2])+progress*span(a,2,4)))}else place(s,f);draw()}
 function stop(){cancelAnimationFrame(ticket);playing=false;clips.forEach(a=>a.v.pause());$('play').textContent='▶ 재생';if(rec?.state==='recording')rec.stop()}
-function tick(){if(!playing)return;if(cmp()){let p=base+(performance.now()-clock)/1000*+$('rate').value/Math.max(...clips.slice(0,2).map(a=>span(a,2,4)));if(p>=1){seek(1000);stop();return}if(!clips[0].v.seeking&&!clips[1].v.seeking)seek(p*1000)}else{s.f=frame(s,s.v.currentTime);draw();if(s.v.ended){stop();return}}ticket=requestAnimationFrame(tick)}
-function play(){if(playing)return stop();if(!ready()||busy)return;preview=-1;playing=true;$('play').textContent='Ⅱ 정지';if(cmp()){clock=performance.now();base=progress>=1?0:progress}else{if(s.f>=s.n-1)s.v.currentTime=0;s.v.playbackRate=+$('rate').value;s.v.play().catch(()=>stop())}tick()}
+function loopReached(a){
+ const range=a.loop;
+ return range?.enabled && (a.v.ended || (range.end+1<a.n&&a.v.currentTime>=sec(a,range.end+1)));
+}
+function tick(){if(!playing)return;if(cmp()){let p=base+(performance.now()-clock)/1000*+$('rate').value/Math.max(...clips.slice(0,2).map(a=>span(a,2,4)));if(p>=1){seek(1000);stop();return}if(!clips[0].v.seeking&&!clips[1].v.seeking)seek(p*1000)}else{if(loopReached(s)){place(s,s.loop.start);if(s.v.paused)s.v.play().catch(()=>stop())}
+ s.f=frame(s,s.v.currentTime);draw();if(s.v.ended){stop();return}}ticket=requestAnimationFrame(tick)}
+function play(){if(playing)return stop();if(!ready()||busy)return;preview=-1;playing=true;$('play').textContent='Ⅱ 정지';if(cmp()){clock=performance.now();base=progress>=1?0:progress}else{if(s.loop?.enabled&&(s.f<s.loop.start||s.f>=s.loop.end))place(s,s.loop.start);
+else if(s.f>=s.n-1)s.v.currentTime=0;s.v.playbackRate=+$('rate').value;s.v.play().catch(()=>stop())}tick()}
 function step(n){if(busy)return;stop();if(!ready())return;if(cmp()){let a=clips[0],f=clamp(a.f+n,M(a)[2],M(a)[4]);seek((sec(a,f)-sec(a,M(a)[2]))/span(a,2,4)*1000)}else seek(s.f+n)}
 function tab(i){if(busy)return;stop();aiming=false;idx=i;s=clips[i]||clips[0];preview=-1;editHistory=[];Array.from($('tabs').children).forEach((x,j)=>x.classList.toggle('on',i===[2,0,1,3][j]));$('edit').open=false;if(cmp())seek(0);refresh()}
 Array.from($('tabs').children).forEach((x,i)=>x.onclick=()=>tab([2,0,1,3][i]));
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=play;$('rate').onchange=()=>{if(playing&&cmp()){clock=performance.now();base=progress}s.v.playbackRate=+$('rate').value};$('bar').oninput=e=>{stop();seek(+e.target.value)};$('zoom').onclick=()=>{zoom=!zoom;draw()};$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('stage').parentNode.requestFullscreen?.().catch(()=>say('전체 화면을 지원하지 않는 브라우저입니다.'));$('guide').onclick=()=>$('info').showModal();
-document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.matches('select,input[type=number]')||busy)return;if(e.key===' '){e.preventDefault();play()}else if(e.key.startsWith('Arrow')&&['Left','Right'].includes(e.key.slice(5))){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(e.key.toLowerCase()==='z')$(e.metaKey||e.ctrlKey?'undo':'zoom').click();else if(/^[1-6]$/.test(e.key))go(+e.key-1)});
+document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.matches('select,input[type=number],textarea,[contenteditable]')||busy)return;
+if(!e.ctrlKey&&!e.metaKey&&!e.altKey){
+ if(e.key==='['||e.key===']')return loopPoint(e.key==='[');
+ if(e.key.toLowerCase()==='l')return $('repeat').click();
+}
+if(e.key===' '){e.preventDefault();play()}else if(e.key.startsWith('Arrow')&&['Left','Right'].includes(e.key.slice(5))){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(e.key.toLowerCase()==='z')$(e.metaKey||e.ctrlKey?'undo':'zoom').click();else if(/^[1-6]$/.test(e.key))go(+e.key-1)});
 async function timings(file,duration){
 let read=async(i,n)=>new DataView(await file.slice(i,i+n).arrayBuffer()),str=(d,i)=>String.fromCharCode(...[0,1,2,3].map(x=>d.getUint8(i+x)));
 for(let pos=0;pos<file.size-8;){let h=await read(pos,16),n=h.getUint32(0),skip=8;if(n===1){n=Number(h.getBigUint64(8));skip=16}if(n<skip)return;if(str(h,4)==='moov'&&n<64000000){let d=await read(pos+skip,n-skip);
@@ -113,8 +182,8 @@ let lens=vals('stts'),off=vals('ctts'),t=0,pts=lens.map((v,i)=>{let x=t+(off[i]|
 async function openVideo(file){if(!file||busy)return;if(cmp())return say('먼저 개별 영상 탭을 선택하세요.');stop();let old=s,a=blank(idx),v=a.v;a.name=file.name;a.file=file;if(old.n&&!confirm('현재 탭의 영상과 표시한 좌표를 교체할까요?'))return;
 let url=URL.createObjectURL(file);busy=true;try{await new Promise((ok,no)=>{const t=setTimeout(no,20000);v.onloadeddata=()=>{clearTimeout(t);ok()};v.onerror=()=>{clearTimeout(t);no()};v.src=url;v.load()});if(!isFinite(v.duration)||v.duration<=0)throw Error();a.pts=await timings(file,v.duration).catch(()=>null);if(a.pts)a.data.fps=+(a.pts.length/v.duration).toFixed(3);a.n=a.pts?.length||Math.round(v.duration*30);v.onseeked=()=>{if(s===a||cmp())draw()};if(old.file)URL.revokeObjectURL(old.v.src);s=clips[idx]=a;editHistory=[];preview=-1;aiming=false;$('edit').open=false;showOverlays=true;zoom=false;return a}catch{URL.revokeObjectURL(url);say('영상을 재생할 수 없습니다. H.264 MP4 파일을 확인하세요.')}finally{busy=false;refresh()}}
 $('file').onchange=e=>{openVideo(e.target.files[0]);e.target.value=''};$('stage').ondragover=e=>e.preventDefault();$('stage').ondrop=e=>{e.preventDefault();openVideo(e.dataTransfer.files[0])};$('reuse').onclick=()=>{let a=clips.find(a=>a!==s&&a.file);if(a)openVideo(a.file);else say('다른 탭에 영상을 먼저 열어 주세요.')};
-$('fps').onchange=()=>{if(busy||!s.n||s.pts)return;let fps=+$('fps').value;if(fps<1||fps>240)return refresh();if((M(s).length||Object.keys(s.data.points).length)&&!confirm('FPS를 변경하면 시점과 추적점이 초기화됩니다. 계속할까요?'))return refresh();s.data.fps=fps;s.data.marks=[];s.data.points={};editHistory=[];s.n=Math.round(s.v.duration*fps);s.f=frame(s,s.v.currentTime);refresh()};
-$('hand').onchange=()=>{s.data.hand=+$('hand').value;draw()};
+$('fps').onchange=()=>{if(busy||!s.n||s.pts)return;let fps=+$('fps').value;if(fps<1||fps>240)return refresh();if((M(s).length||Object.keys(s.data.points).length)&&!confirm('FPS를 변경하면 시점과 추적점이 초기화됩니다. 계속할까요?'))return refresh();s.loop=null;s.data.fps=fps;s.data.marks=[];s.data.points={};editHistory=[];s.n=Math.round(s.v.duration*fps);s.f=frame(s,s.v.currentTime);refresh()};
+$('hand').onchange=()=>{s.data.hand=+$('hand').value;renderReview();draw()};
 [...joints,...refs.map((x,i)=>(i+1)+' · '+x)].forEach((x,i)=>$('point').add(new Option(x,i)));
 function help(){let i=+$('point').value;$('occluded').disabled=i>=14;$('help').textContent=i>=14?'안테나 교차점 → 안테나 끝 → 네트 상단에서 안쪽 1 m 순으로 찍으세요. 스파이크는 선수 발밑 바닥도 찍으세요.':'정지한 화면에 위치를 표시하고 추적하세요. 10프레임 추적은 현재 지정된 점을 영상 패턴으로 찾습니다. 가림은 직접 체크하고, 오차가 있으면 같은 점을 다시 찍으세요.';draw()}
 $('point').onchange=help;$('edit').ontoggle=help;
