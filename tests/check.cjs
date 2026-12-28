@@ -8,7 +8,7 @@ function element(){
  const css=new Set();
  return {innerHTML:'',hidden:false,open:false,textContent:'',value:'0',v:0,children:[],selectedOptions:[{textContent:'공'}],
  classList:{toggle(k,on){if(on)css.add(k);else css.delete(k)},contains:k=>css.has(k)},
- setAttribute:empty,getContext:()=>brush,add:empty,addEventListener:empty,showModal(){this.open=true},close(){this.open=false},pause:empty,appendChild:empty}
+ setAttribute:empty,getContext:()=>brush,add:empty,addEventListener:empty,showModal(){this.open=true},close(){this.open=false},pause:empty,appendChild:empty,replaceChildren:empty,append:empty}
 }
 const ids={};
 for(const [,id] of html.matchAll(/\sid="([^"]+)"/g)){assert(!ids[id],id);ids[id]=element()}
@@ -30,8 +30,8 @@ const ctx=vm.createContext({document,assert,console,Blob,File,URL,Option:functio
  const json=x=>new Response(JSON.stringify(x));
  if(url.includes('/userinfo'))return json({sub:'fake-subject',email:'example@example.invalid'});
  if(url.includes('spaces=drive'))return json({files:[]});
- if(url.includes('/upload/'))return json({id:'written'});
- if(url.includes('fields=id'))return json({id:'new-folder'});
+ if(url.includes('/upload/'))return json({id:'written',ownedByMe:true,shared:false});
+ if(url.includes('fields=id'))return json({id:'new-folder',ownedByMe:true,shared:false});
  if(record&&url.includes('fields=name'))return json({name:'test.json',size:record.length,mimeType:'application/json'});
  if(record&&url.includes('alt=media'))return new Response(record);
  if(url.includes('fields=name'))return json({name:'test.mp4',size:'1',mimeType:'video/mp4'});
@@ -40,7 +40,7 @@ const ctx=vm.createContext({document,assert,console,Blob,File,URL,Option:functio
  }});
 ctx.window=ctx;
 const run=s=>vm.runInContext(s,ctx);
-for(const file of ['config.js','app.js','spike.js','motion.js','reports.js','chain.js','focus.js','studio.js','pose.js','device.js','cloud.js'])run(read(file));
+for(const file of ['config.js','app.js','spike.js','motion.js','reports.js','chain.js','focus.js','studio.js','pose.js','device.js','vault.js','cloud.js'])run(read(file));
 run(`
 assert.equal(idx,2);assert.equal(ready(),false);
 $('login').onclick();assert($('setup').open);$('dismiss').onclick();
@@ -220,7 +220,7 @@ console.log('PASS: rotation wrap and velocity order, VFR, toss timing, footwork,
  for(const k of ['clientId','apiKey','projectNumber','test-only','example@example.invalid'])assert(!sent.includes(k));
  record=sent.split('Content-Type: application/json; charset=UTF-8\r\n\r\n').at(-1).split('\r\n--')[0];
  assert.equal(JSON.parse(record).data.marks[4],14);
- assert.equal(calls.length,4);
+ assert.equal(calls.length,8);
  run('s.data.marks[4]=15');
  await ids.cloudLoad.onclick();
  assert.equal(run('s.data.marks[4]'),14);

@@ -1,9 +1,9 @@
 'use strict';
 // Store only analysis data. Credentials and source URLs never enter an export.
-function snapshot(){
- if(!s.file||cmp())throw Error('먼저 영상을 선택하세요.');
- return {format:'volley-lab/1',i:idx,name:s.name,size:s.file.size,width:s.v.videoWidth,height:s.v.videoHeight,
-  duration:s.v.duration,data:s.data};
+function snapshot(a=s){
+ if(!a.file||!clips.includes(a)||!isAttack(a.i)&&a.i!==0&&a.i!==1)throw Error('먼저 영상을 선택하세요.');
+ return {format:'volley-lab/1',i:a.i,name:a.name,size:a.file.size,width:a.v.videoWidth,height:a.v.videoHeight,
+  duration:a.v.duration,data:a.data};
 }
 function checkSize(n){if(n>4800000)throw Error('4.8 MB 이하의 분석 기록만 열거나 저장할 수 있습니다.')}
 function restoreRecord(r){
@@ -163,6 +163,7 @@ function restoreRecord(r){
   return gis
  }
  function expire(){
+  vault.disconnect();
   serial++;clearTimeout(expiry);session=null;driveChecked=false;status();
   $('account').textContent='';$('driveStatus').hidden=true;$('login').hidden=false;
  }
@@ -171,6 +172,7 @@ function restoreRecord(r){
   if(clear&&clips.some(a=>a.file)&&!confirm('로그아웃하면 모든 탭의 영상과 저장하지 않은 분석 기록이 닫힙니다. 계속할까요?'))return;
   stop();expire();
   if(clear){
+   vault.forget();
    for(const a of clips)if(a.file)URL.revokeObjectURL(a.v.src);
    clips=[0,1,2,3,4].map(blank);tab(2);zoom=false;refresh();
   }
@@ -207,11 +209,12 @@ function restoreRecord(r){
       if(!user.email||!user.sub)throw Error();
       if(id!==serial)return;
       const ttl=Math.max(1000,(Number(r.expires_in)||3600)*1000-30000);
+      if(!vault.allow(user.sub))return failure('이전 계정의 영상을 닫은 후 다시 로그인하세요.');
       session={token:r.access_token,until:Date.now()+ttl,sub:user.sub};
       expiry=setTimeout(()=>{expire();notice('Google 연결 시간이 끝났습니다. 분석은 유지됩니다. Drive를 쓰려면 다시 로그인하세요.')},ttl);
       $('account').textContent='Google Drive  ·  '+user.email;
       $('driveStatus').hidden=false;$('login').hidden=true;oauthBusy=false;status();notice('');
-      if(after)after();
+      await vault.connect();if(after&&session)after();
      }catch{failure('계정 확인에 실패했습니다. 이메일 권한과 Google 설정을 확인하세요.')}
     }
    });
@@ -231,8 +234,8 @@ function restoreRecord(r){
   return response
  }
  async function action(fn){
-  if(op||busy||writing)return;
-  if(cmp())return say('개별 영상 탭을 선택하세요.');
+  if(op||busy||writing||oauthBusy)return say('진행 중인 작업을 먼저 마쳐 주세요.');
+  if(cmp()&&!fn.allowCompare)return say('개별 영상 탭을 선택하세요.');
   if(!session||Date.now()>session.until){expire();return login(()=>action(fn))}
   stop();op=true;
   const origin=s;
@@ -276,30 +279,12 @@ function restoreRecord(r){
   if(s!==origin||busy||cmp())throw Error('분석 탭이 변경됐습니다. 원래 탭에서 다시 불러오세요.');
   driveChecked=true;status();notice('');
   if(kind==='record'){checkSize(blob.size);restoreRecord(JSON.parse(await blob.text()));return}
-  await openVideo(new File([blob],meta.name,{type:meta.mimeType}))
+  const clip=await openVideo(new File([blob],meta.name,{type:meta.mimeType}));if(clip&&session)vault.bind(clip,doc.id)
  }
- async function saveDrive(origin){
-  const r=snapshot(),data=JSON.stringify(r);
-  checkSize(new Blob([data]).size);
-  if(!confirm($('account').textContent+'에 영상 파일명, 관절·공 좌표, 단계 시점이 담긴 기록을 새로 저장할까요? 원본 영상은 전송하지 않습니다.'))return;
-  notice('Drive에 기록을 저장합니다.');
-  const q="trashed=false and mimeType='application/vnd.google-apps.folder' and 'me' in owners and appProperties has { key='volleyLab' and value='records' }";
-  const list=await (await api('?spaces=drive&fields=files(id,shared)&q='+encodeURIComponent(q))).json();
-  let folder=list.files.find(f=>f.shared===false);
-  if(!folder)folder=await (await api('?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-   name:'Volley Lab',mimeType:'application/vnd.google-apps.folder',appProperties:{volleyLab:'records'},parents:['root']
-  })})).json();
-  const boundary='vl_'+crypto.randomUUID().replaceAll('-','');
-  const name=labels[r.i]+'_'+origin.name.slice(0,65)+'_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
-  const meta=JSON.stringify({name,mimeType:'application/json',parents:[folder.id]});
-  const body=['--'+boundary,'Content-Type: application/json; charset=UTF-8','',meta,
-   '--'+boundary,'Content-Type: application/json; charset=UTF-8','',data,'--'+boundary+'--',''].join('\r\n');
-  await api('?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body},true);
-  notice('내 Drive의 Volley Lab 폴더에 저장했습니다. '+name)
- }
+ const vault=window.vault=createVault({api,who:()=>session,notice,action,available:()=>!op&&!busy&&!writing});
  $('drive').onclick=$('cloudOpen').onclick=()=>action(a=>openDrive(a,'video'));
  $('cloudLoad').onclick=()=>action(a=>openDrive(a,'record'));
- $('cloudSave').onclick=()=>action(saveDrive);
+ $('cloudSave').onclick=$('saveNow').onclick=()=>action(a=>vault.save(a));
  async function restoreSettings(){
   status();
   if(!('indexedDB' in window)||!window.crypto?.subtle){

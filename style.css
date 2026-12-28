@@ -151,3 +151,17 @@ header:has(.linked)+.connectionBar #connection:before{background:#62e6ab}
 #demoPeaks div{padding:9px 1px;border-radius:9px;text-align:center;background:#282832}
 #demoPeaks small{display:block;font-size:11px}
 #demoSheet p{line-height:1.7}
+#vaultBar{margin:14px 0;border-color:#78314a;background:linear-gradient(115deg,#301924,#191a24)}
+#vaultBar .tools,#hub .tools{margin:12px 0;gap:7px}
+#vaultNote{display:block;margin-top:6px;color:#e5bbc9;overflow-wrap:anywhere}
+#hub{overflow-wrap:anywhere}
+#hub select{max-width:100%}
+#hub details{margin:10px 0;padding:12px}
+#hub #targetValue{width:90px}
+#totals{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#totals div,.vaultFile{border-radius:12px;padding:12px;background:#24252e}
+#totals b,.vaultFile small{display:block;margin-top:4px}
+#totals b{font-size:17px;color:#ffb3c9}
+.vaultFile{margin:8px 0}
+#hub .warning{color:#ffcd7a}
+#hub .btn input{display:none}

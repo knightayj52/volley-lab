@@ -18,6 +18,7 @@ const fixture={clientId:'654321-localtest.apps.googleusercontent.com',apiKey:'AI
    requestAccessToken(){o.callback({access_token:'local-simulated-session',expires_in:3600})}
   }}}}};`});
   if(target==='https://openidconnect.googleapis.com/v1/userinfo')return route.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization'},json:{sub:'fake',email:'test@example.invalid'}});
+  if(target.startsWith('https://www.googleapis.com/drive/v3/files?spaces='))return route.fulfill({headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization'},json:{files:[]}});
   const name=target.slice(url.length)||'index.html';
   if(target.startsWith(url)&&/^[\w.-]+$/.test(name)&&fs.existsSync(path.join(root,name)))
     return route.fulfill({path:path.join(root,name)});
