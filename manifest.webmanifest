@@ -2,5 +2,5 @@
  "id":"./","start_url":"./","scope":"./","name":"Volley Lab · 배구 자세 분석",
  "short_name":"Volley Lab","lang":"ko","display":"standalone",
  "theme_color":"#101117","background_color":"#101117",
- "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]
+ "icons":[{"src":"maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"},{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]
 }
