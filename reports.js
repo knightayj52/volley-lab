@@ -19,7 +19,13 @@ function singleReport(a){
   const [title,unit]=logFields[k];add(title,values[k]+' '+unit);
  };
  if(attack){
-  if(a.data.auto)tips.push('자동 분석 · 단계와 공 위치는 추정입니다. '+(a.data.auto.near?'공과 손목이 가까운 시점을 타격 후보로 사용했습니다.':'공 접촉 미확인 · 자동 타격 후보는 손목 최고점 기준입니다.'));
+  if(a.data.auto?.proxy){
+   const {take,land,peak,hit}=a.data.auto.proxy;
+   add('머리 움직임 기준 상승 · 하강',fmt(sec(a,take))+' ~ '+fmt(sec(a,land)));
+   add('머리 정점 추정',fmt(sec(a,peak)));
+   if(hit!=null)add('공 방향 변화 기준 타격 후보',fmt(sec(a,hit)));
+   tips.push('발목과 팔 추적이 불안정합니다. 위 구간은 실제 체공시간과 다르며 손과 공의 접촉은 미확인입니다.');
+  }else if(a.data.auto)tips.push('자동 분석 · 단계와 공 위치는 추정입니다. '+(a.data.auto.near?'공과 손목이 가까운 시점을 타격 후보로 사용했습니다.':'공 접촉 미확인 · 자동 타격 후보는 손목 최고점 기준입니다.'));
   const m=spikeReview.metrics(a),r=strike(a),rpm=spinResult(a);
   metric('airtime',span(a,2,5));metric('toHit',span(a,2,4));add('타격 → 착지',showTime(span(a,4,5)));
   if(m.delay!=null)metric('delay',Math.round(m.delay*1000));
@@ -38,7 +44,7 @@ function singleReport(a){
    c.peaks.map(q=>peakNames[q.j]+' '+signedMs(q.ms)).join(' → ')+'. 정점의 시차는 동작 시작 시차와 다릅니다.');
   tips.push(...Lab.training(a,c,t,b));
   try{tips.push(...patterns(window.vault?.history()??readLog()))}catch{}
-  tips.push(...armFeedback(a,m,r),r.note);
+  if(!a.data.auto?.proxy)tips.push(...armFeedback(a,m,r),r.note);
   if(r.degrees!=null)tips.push('비행각은 수평 기준으로 아래쪽이 양수, 위쪽이 음수입니다.');
  }else{
   const o=flight(a);

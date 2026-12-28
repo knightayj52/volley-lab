@@ -67,6 +67,22 @@ async function suite(engine){
  };
  const done=()=>p.waitForFunction(()=>!busy&&!document.querySelector('#autoDialog').open);
  const snap=()=>p.evaluate(()=>({meta:s.data.auto,hand:s.data.hand,marks:M(s),issue:s.issue,release:s.data.release,apex:s.data.apex,n:s.n}));
+ const regression=await p.evaluate(()=>{
+  const a={n:46,data:{fps:30},v:{videoWidth:320,videoHeight:240}};
+  const players=new Map(),balls=[];
+  for(let f=0;f<a.n;f++){
+   const y=125-45*Math.max(0,1-(f-25)**2/81);
+   players.set(f,{points:{1:{x:160,y}},radius:25});
+   const b=f<=25?{x:110+f*2,y:25+.35*(f-15)**2}:{x:160-23*(f-25),y:60+5*(f-25)};
+   balls.push(f<=29?[{...b,r:5,score:.95}]:[]);
+  }
+  const arc=AutoMotion.arc(a,balls,players),proxy=AutoMotion.overhead(a,players,arc);
+  const anchor={x:10,y:10,radius:20,shirt:[25,30,40]};
+  const gap=Array.from({length:8},()=>[]);
+  const resume=p=>AutoMotion.follow([[anchor],...gap,[p]],0,anchor).has(9);
+  return [proxy?.hit,proxy?.take<25&&proxy?.land>25,resume(anchor),resume({...anchor,shirt:[255,230,10]}),resume({...anchor,x:240})];
+ });
+ assert.deepEqual(regression,[25,true,true,false,false]);
  assert(await p.isHidden('#tabs'));
  assert(await p.evaluate(()=>$('empty').clientWidth<innerWidth));
  if(process.env.SHOTS)await p.screenshot({path:'/tmp/open.png'});

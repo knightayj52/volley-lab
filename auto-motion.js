@@ -2,12 +2,26 @@
 // All image data stays on device. Pixel thresholds operate on a reduced copy.
 const AutoMotion=(()=>{
  const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
- function detector(w,h,scale){
+ function detector(w,h,scale,samples=[]){
   const N=w*h,mask=new Uint8Array(N),queue=new Int32Array(N);
   let prev;
+  const bg=samples.length===5?new Uint8Array(N*3):null;
+  if(bg){
+   const seq=new Uint8Array(5);
+   for(let i=0;i<N;i++)for(let c=0;c<3;c++){
+    for(let z=0;z<5;z++)seq[z]=samples[z][i*4+c];
+    seq.sort();bg[i*3+c]=seq[2];
+   }
+  }
   return image=>{
    const rgb=image.data,out=[];
-   for(let i=0;i<N;i++){
+   if(bg)for(let i=0;i<N;i++){
+    const j=i*4,r=rgb[j],g=rgb[j+1],b=rgb[j+2],k=i*3;
+    const delta=Math.abs(r-bg[k])+Math.abs(g-bg[k+1])+Math.abs(b-bg[k+2]);
+    mask[i]=delta>78&&r>122&&g>105&&r>b*.84&&g>b*.78&&r<1.48*g?1:0;
+   }
+   for(let pass=bg?0:1;pass<2;pass++){
+   if(pass)for(let i=0;i<N;i++){
     const j=4*i,r=rgb[j],g=rgb[j+1],b=rgb[j+2],hi=Math.max(r,g,b),lo=Math.min(r,g,b);
     // White, yellow, blue and green panels. Test motion after component extraction
     // so a slowly moving circle is not split into two thin crescents.
@@ -28,12 +42,26 @@ const AutoMotion=(()=>{
      if(mask[p+w]){queue[n++]=p+w;mask[p+w]=0}
     }
     const dx=right-left+1,dy=bottom-top+1,r=(dx+dy)/4,fill=n/(dx*dy);
+    if(!pass){
+     const aspect=Math.max(dx/dy,dy/dx);
+     if(n>=9&&r<=Math.min(w,h)*.095&&fill>=.3&&aspect<=4.6&&fill<.98){
+      out.push({x:(left+dx/2)/scale,y:(top+dy/2)/scale,r:Math.sqrt(n/Math.PI)/scale,score:Math.max(.59,.97-Math.abs(fill-.73)*.47-(aspect-1)*.07),motion:true});
+     }
+     continue;
+    }
     if(n<12||r>Math.min(w,h)*.118||dx/dy<.63||dx/dy>1.58||fill<.44||fill>.954||prev&&moved<n*.06)continue;
     const score=1-Math.abs(fill-.78)-Math.abs(dx-dy)/(dx+dy);
     if(score>.52)out.push({x:(left+dx/2)/scale,y:(top+dy/2)/scale,r:r/scale,score});
    }
+   }
    prev=rgb;
-   return out.sort((a,b)=>b.score-a.score).slice(0,14);
+   const filtered=[];
+   const priority=p=>p.score+.19*Math.min(1,p.r*scale/5);
+   for(const p of out.sort((a,b)=>priority(b)-priority(a))){
+    if(!filtered.some(q=>dist(p,q)<Math.max(q.r,p.r)))filtered.push(p);
+    if(filtered.length===26)break;
+   }
+   return filtered;
   };
  }
  function shirt(p,image,scale){
@@ -65,9 +93,10 @@ const AutoMotion=(()=>{
      const color=p.shirt.reduce((n,x,i)=>n+Math.abs(x-anchor.shirt[i]),0)/255;
      const gap=dist(p,pred)/r;
      return {p,cost:gap+.65*color+Math.abs(Math.log(p.radius/r)),gap,color};
-    }).filter(q=>q.color<1.45&&q.gap<1.28+miss*.24&&q.p.radius/r>.55&&q.p.radius/r<1.8).sort((a,b)=>a.cost-b.cost);
+    }).filter(q=>miss<=5||q.color<.55&&q.gap<1.3&&Math.abs(Math.log(q.p.radius/r))<.31)
+      .filter(q=>q.color<1.45&&q.gap<1.28+miss*.24&&q.p.radius/r>.55&&q.p.radius/r<1.8).sort((a,b)=>a.cost-b.cost);
     if(!list.length||list[1]&&list[1].cost-list[0].cost<.14){
-     if(++miss>5)break;
+     if(++miss>12)break;
      continue;
     }
     const p=list[0].p;
@@ -134,10 +163,119 @@ const AutoMotion=(()=>{
    }
   }
  }
+ // Fit a rising and falling flight segment independently of the wrist detector.
+ // Only measurements supported by actual pixels are kept. Short holes remain gaps.
+ function arc(a,balls,found){
+  const fps=a.data.fps,step=Math.max(3,Math.round(.31*fps));
+  let best=null;
+  const points=balls.map(list=>list.filter(p=>p.score>=.61&&p.r>Math.min(a.v.videoWidth,a.v.videoHeight)*.004).slice(0,20));
+  for(let j=step;j<balls.length-step;j+=Math.max(1,Math.floor(step/3))){
+   const l=j-step,h=j+step,t0=sec(a,j),u=t0-sec(a,l),v=sec(a,h)-t0;
+   if(u<=0||v<=0)continue;
+   for(const b of points[j])for(const p of points[l]){
+    const r=b.r;
+    if(p.y<b.y+r||p.r/r<.52||p.r/r>1.9)continue;
+    for(const q of points[h]){
+     if(q.y<b.y+r||q.r/r<.52||q.r/r>1.9)continue;
+     const vx=(q.x-p.x)/(u+v),vy=(q.y-p.y)/(u+v);
+     if(Math.abs(p.x+vx*u-b.x)>r*1.4)continue;
+     const g=((q.y-b.y)/v+(p.y-b.y)/u)/(u+v);
+     if(g<r*12||g>r*180)continue;
+     let hits=[],top,near,err=0;
+     for(let f=Math.max(0,l-step*2);f<=Math.min(a.n-1,h+step*2);f++){
+      const dt=sec(a,f)-t0,x=p.x+vx*(dt+u),y=b.y+(vy-g*(v-u))*dt+g*dt*dt;
+      let pick,loss=1.48;
+      for(const spot of points[f]){
+       if(spot.r<r*.46||spot.r>r*2.05)continue;
+       const d=Math.hypot(x-spot.x,y-spot.y)/r+.3*Math.abs(Math.log(spot.r/r));
+       if(d<loss){pick=spot;loss=d}
+      }
+      if(!pick)continue;
+      if(!top||top.y>pick.y)top={...pick,f};
+      err+=loss;
+      hits.push({...pick,f});
+      if(dt<=0)continue;
+      const player=found.get(f),face=player?.points[1];
+      if(!trusted(face)||r>player.radius*.8||r<player.radius*.08)continue;
+      if(pick.y<face.y&&dist(face,pick)<player.radius*2.8)near=f;
+     }
+     if(near==null||hits.length<Math.max(8,1.25*step)||near-top.f<3)continue;
+     const segment=hits.filter(p=>p.f<=near);
+     for(let n=segment.length-1;n>0;n--)if(segment[n].f-segment[n-1].f>Math.max(3,.13*fps)){segment.splice(0,n);break}
+     if(!segment.some(p=>p.f===top.f))continue;
+     if(segment.length<8||segment[0].y-top.y<2*r||segment.at(-1).y-top.y<2*r)continue;
+     const score=segment.length-err*.42;
+     if(!best||score>best.score)best={score,segment,top,near,r,vx};
+    }
+   }
+  }
+  if(!best)return;
+  const {segment,near,r,vx}=best;
+  // Look for an abrupt direction change close to the overhead reach.
+  const last=segment.at(-1),prev=segment.at(-2);
+  for(let f=near;f<=Math.min(a.n-2,near+2);f++){
+   const dt=sec(a,f)-sec(a,near);
+   const predicted={x:last.x+vx*dt,y:last.y+(last.y-prev.y)*dt/(sec(a,near)-sec(a,prev.f))};
+   const face=found.get(f)?.points[1];
+   if(!face)continue;
+   for(const b of (f===near?[last]:points[f])){
+    if(dist(predicted,b)>2.6*r||dist(face,b)>r*9||b.y>face.y||b.r/r<.5||b.r/r>2.6)continue;
+    const out=points[f+1].find(q=>q.r/r>.55&&q.r/r<2.8&&Math.abs(q.x-b.x-vx/fps)>r*2.2&&dist(q,b)<r*9&&q.y>b.y-r&&q.y<b.y+3*r);
+    if(!out)continue;
+    if(f!==near)segment.push({...b,f});
+    segment.push({...out,f:f+1});best.impact=f;
+    // Continue only while the outgoing velocity is consistent with observed pixels.
+    for(let n=f+2;n<Math.min(f+12,a.n);n++){
+     const u=segment.at(-2),z=segment.at(-1);
+     const dt=(sec(a,n)-sec(a,n-1))/(sec(a,n-1)-sec(a,n-2));
+     const guess={x:z.x+(z.x-u.x)*dt,y:z.y+(z.y-u.y)*dt};
+     const q=points[n].filter(p=>p.r>r*.48&&p.r<r*2.8&&dist(p,guess)<r*2.3)
+      .sort((l,h)=>dist(l,guess)-dist(h,guess))[0];
+     if(!q)break;
+     segment.push({...q,f:n});
+    }
+    return best;
+   }
+  }
+  return best;
+ }
+ // In overlapping poses, a moving head and an independently tracked ball can
+ // locate the attack window. Never use these proxy bounds as ankle measurements.
+ function overhead(a,found,flight){
+  if(!flight)return;
+  const hit=flight.impact??flight.near,face=f=>found.get(f)?.points[1];
+  const range=Math.round(a.data.fps*.58),arr=[];
+  for(let f=Math.max(0,hit-range);f<=Math.min(a.n-1,hit+range);f++){
+   const p=face(f);if(trusted(p))arr.push({f,y:p.y});
+  }
+  const high=arr.filter(p=>Math.abs(sec(a,p.f)-sec(a,hit))<.16);
+  if(high.length<3)return;
+  const peak=high.reduce((a,b)=>a.y<b.y?a:b);
+  const baseline=side=>{
+   const rows=arr.filter(p=>side*(sec(a,p.f)-sec(a,peak.f))>.29).map(p=>p.y).sort((a,b)=>a-b);
+   return rows.length>=3?rows[Math.floor(rows.length*.55)]:null;
+  };
+  const pre=baseline(-1),post=baseline(1);
+  if(!pre||!post||Math.min(pre,post)-peak.y<flight.r*2.3)return;
+  const elevated=arr.filter(p=>p.y<Math.min(pre,post)-Math.max(flight.r,(Math.min(pre,post)-peak.y)*.19));
+  if(elevated.length<5)return;
+  let take=elevated[0].f,land=elevated.at(-1).f+1;
+  // If the ascent disappears behind a second body, bound it from the descent.
+  // Keep this estimate separate from the measured stage times.
+  const rise=sec(a,peak.f)-sec(a,take),fall=sec(a,land)-sec(a,peak.f);
+  if(land<a.n&&rise<fall*.8&&fall<.55)take=frame(a,sec(a,peak.f)-fall);
+  if(fall<rise*.8&&rise<.55)land=frame(a,sec(a,peak.f)+rise);
+  if(take>=hit||land<=hit||land>=a.n||sec(a,land)-sec(a,take)>1.25)return;
+  return {take,land,peak:peak.f,hit:flight.impact};
+ }
  function analyze(a,frames,balls,at,anchor){
   const found=follow(frames,at,anchor);
   for(const [f,p] of found)a.data.points[f]=p.points;
-  const count=track(a,balls,found);
+  const flight=arc(a,balls,found);
+  const count=flight?flight.segment.length:track(a,balls,found);
+  if(flight)for(const p of flight.segment){
+   (a.data.points[p.f]??={})[0]={x:+p.x.toFixed(2),y:+p.y.toFixed(2),a:true,quality:Math.round(p.score*100)};
+  }
   let best;
   // Evaluate both arms, prioritizing a raised wrist near the moving ball.
   for(const k of [7,6]){
@@ -162,12 +300,45 @@ const AutoMotion=(()=>{
    if(steps.length)a.data.steps=steps;
    meta.jumps=best.count;
   }
+  const proxy=overhead(a,found,flight);
+  if(proxy&&(!best||!best.near&&proxy.hit!=null)){
+   const {take,land,peak,hit}=proxy;
+   meta.proxy={take,land,peak};
+   a.data.marks=[];a.data.apex=flight.top.f;
+   if(hit!=null){meta.proxy.hit=hit}
+   delete a.data.steps;delete meta.jumps;
+  }
   if(!best?.near&&count){
    let last=a.n-1;while(last>0&&!trusted(P(a,last)[0]))last--;
    const f=release(a,frames,found,last,true);
    if(f!=null)meta.set=f;
   }
+  // Bridge only a brief ambiguous interval when both endpoints agree on scale and location.
+  const keys=Array.from(found.keys()).sort((x,y)=>x-y);
+  let filled=0;
+  for(let i=1;i<keys.length;i++){
+   const l=keys[i-1],r=keys[i],p=found.get(l),q=found.get(r);
+   if(r-l<2||r-l>6||sec(a,r)-sec(a,l)>.22||dist(p,q)>1.7*p.radius)continue;
+   for(let f=l+1;f<r;f++){
+    const group=a.data.points[f]??={},k=(sec(a,f)-sec(a,l))/(sec(a,r)-sec(a,l));
+    for(let j=1;j<=13;j++){
+     const u=p.points[j],v=q.points[j];
+     if(!u||!v||dist(u,v)>p.radius*3)continue;
+     group[j]={x:+(u.x+(v.x-u.x)*k).toFixed(1),y:+(u.y+(v.y-u.y)*k).toFixed(1),a:true,h:true,filled:true};
+    }
+    if(hip(group)||group[1])filled++;
+   }
+  }
+  if(filled)meta.filled=filled;
+  if(meta.proxy){
+   const {take,land}=meta.proxy;
+   for(let f=take;f<=land;f++){
+    const p=P(a,f);
+    // A second person's planted feet cannot establish contact or flight.
+    for(let j=4;j<=13;j++)if(p[j]?.a)delete p[j];
+   }
+  }
   return meta;
  }
- return {detector,shirt,featured,follow,track,analyze};
+ return {detector,shirt,featured,follow,track,analyze,arc,overhead};
 })();
