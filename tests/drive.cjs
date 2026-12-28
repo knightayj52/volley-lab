@@ -5,13 +5,14 @@ const store=[],errors=[],uploads=new Map();
 let seq=0,fail=false;
 const fresh=(user,meta,bytes)=>{const f={...meta,id:'id'+(++seq),createdTime:new Date(Date.now()+seq).toISOString(),shared:false,ownedByMe:true,size:String(bytes.length)};
  store.push({user,f,bytes});return f};
-async function device(browser,width){
+async function device(browser,width,published=false){
  const context=await browser.newContext({viewport:{width,height:850}});
  let user='red';
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-expose-headers':'Location','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
   const json=obj=>route.fulfill({headers,json:obj});
   if(req.method()==='OPTIONS')return route.fulfill({headers,status:204});
+  if(published&&req.url()===site+'config.js')return route.fulfill({contentType:'text/javascript',body:"window.VOLLEY_GOOGLE={clientId:'654321-localtest.apps.googleusercontent.com'};"});
   if(url.origin==='https://accounts.google.com')return route.fulfill({contentType:'text/javascript',body:`
   window.google={accounts:{oauth2:{hasGrantedAllScopes:()=>true,initTokenClient:o=>({requestAccessToken:()=>o.callback({access_token:'mock',expires_in:3600})})}}};`});
   if(url.hostname==='openidconnect.googleapis.com')return json({email:user+'@example.invalid',sub:user});
@@ -47,9 +48,15 @@ async function device(browser,width){
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.goto(site);
  const click=q=>page.locator(q).click(),wait=t=>page.waitForFunction(t=>document.querySelector('#vaultNote').textContent.includes(t),t);
+ if(published){
+  assert(await page.locator('#settings').isHidden());
+  assert.equal(await page.locator('#drive').innerText(),'내 영상 열기');
+  assert(await page.locator('#driveInfo').isVisible());
+ }else{
  await click('#settings');
  for(const [k,v] of Object.entries({clientId:'654321-localtest.apps.googleusercontent.com',apiKey:'AIza'+'Q'.repeat(35),projectNumber:'654321'}))await page.locator('#'+k).fill(v);
- await click('#applyConfig');await page.waitForFunction(()=>!!window.google);
+ await click('#applyConfig');}
+ await page.waitForFunction(()=>!!window.google);
  await page.evaluate(()=>{
   ctx.drawImage=()=>{};
   openVideo=async file=>{
@@ -73,7 +80,9 @@ async function device(browser,width){
   await a.page.evaluate(()=>openVideo(new File(['abc'],'test.mp4',{type:'video/mp4'})));
   await a.edit(25);await a.click('#putMovie');await a.wait('원본 저장 완료');
   await a.click('#saveNow');await a.wait('분석 저장 완료');assert.equal(await a.count(),1);
-  const d=await device(b,360);assert.equal(await d.count(),1);
+  const d=await device(b,360,true);assert.equal(await d.count(),1);
+  await d.click('#drive');await d.wait('동기화 완료');assert(await d.page.locator('#hub').isVisible());
+  await d.click('#hub [data-close]');
   await d.load();assert.equal(await d.page.evaluate(()=>M(s)[5]),25);
   await d.edit(28);await d.click('#autoDrive');await d.wait('분석 저장 완료');
   assert.equal(await d.count(),1);assert.equal(store.filter(v=>v.f.appProperties.kind==='movie').length,1);

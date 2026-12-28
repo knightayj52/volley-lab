@@ -165,3 +165,4 @@ header:has(.linked)+.connectionBar #connection:before{background:#62e6ab}
 .vaultFile{margin:8px 0}
 #hub .warning{color:#ffcd7a}
 #hub .btn input{display:none}
+#driveInfo{color:#c5c2ce;margin:0 0 12px;line-height:1.6}#driveInfo:not([hidden]){display:block}

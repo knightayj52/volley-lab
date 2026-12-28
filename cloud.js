@@ -70,14 +70,25 @@ function restoreRecord(r){
  const scope='https://www.googleapis.com/auth/drive.file';
  const {fields,valid,select}=deviceSettings;
  const defaults=select(window.VOLLEY_GOOGLE);
+ // Only the public OAuth identifier is needed for user-authorized Drive calls.
+ const published=typeof defaults.clientId==='string'&&/^\d{5,20}-[\w-]+\.apps\.googleusercontent\.com$/.test(defaults.clientId);
+ const canLogin=()=>published||valid(config);
+ if(published&&!defaults.projectNumber)defaults.projectNumber=defaults.clientId.split('-')[0];
  let config=defaults,session=null,expiry,op=false,oauthBusy=false,serial=0;
  let saved=false,storageError=false,writing=false,driveChecked=false;
  const notice=t=>{$('cloudProgress').textContent=t;$('cloudProgress').hidden=!t};
  const inputKeys=()=>Object.fromEntries(fields.map(k=>[k,$(k).value.trim()]));
  function status(){
-  const mode=saved?'이 브라우저에 저장됨':config!==defaults?'이 탭에서만 사용':valid(config)?'사이트 기본 설정':'설정 필요';
+  const mode=saved?'이 브라우저에 저장됨':config!==defaults?'이 탭에서만 사용':published?'사이트 기본 설정':'설정 필요';
   $('connection').textContent=[mode,session?'로그인됨':'로그인 전',driveChecked?'Drive 파일 읽기 확인':''].filter(Boolean).join(' · ');
-  $('settings').classList.toggle('linked',valid(config));
+  $('settings').classList.toggle('linked',canLogin());
+  $('settings').hidden=$('setupLink').hidden=published;
+  $('driveInfo').hidden=!published;
+  const canPick=valid(config);
+  $('driveInfo').textContent=canPick?'내가 선택한 파일과 Volley Lab에서 만든 파일만 이용합니다. 원본 업로드는 선택 사항입니다.':'기기 영상을 열어 내 Drive에 올리거나 기존 Volley Lab 기록을 이어서 분석하세요. 외부 파일 선택기는 연결되지 않았습니다.';
+  $('drive').textContent=published&&!canPick?'내 영상 열기':'Drive에서 열기';
+  $('cloudOpen').textContent=published&&!canPick?'내 영상 열기':'Google Drive';
+  $('cloudLoad').textContent=published&&!canPick?'내 분석 열기':'Drive 기록 열기';
   $('configState').textContent=mode;
   $('storageNote').hidden=!storageError;
   $('resetConfig').hidden=!(saved||storageError||config!==defaults);
@@ -89,7 +100,7 @@ function restoreRecord(r){
   $('applyConfig').textContent=$('remember').checked?'저장하고 적용':saved?'저장본 삭제 후 이 탭에 적용':'이 탭에 적용';
  }
  function setup(){
-  if(busy||op||oauthBusy||writing)return;
+  if(published||busy||op||oauthBusy||writing)return;
   stop();scrub();status();
   $('remember').checked=saved;buttonLabel();
   for(const k of fields){
@@ -157,7 +168,7 @@ function restoreRecord(r){
  }
  let gis;
  function prepareLogin(){
-  if(!valid(config)||location.protocol==='file:')return;
+  if(!canLogin()||location.protocol==='file:')return;
   if(!gis)gis=script('https://accounts.google.com/gsi/client',()=>!!window.google?.accounts?.oauth2)
    .catch(err=>{gis=null;notice(err.message)});
   return gis
@@ -185,7 +196,7 @@ function restoreRecord(r){
  }
  async function login(after){
   if(oauthBusy||op||busy||writing)return;
-  if(!valid(config))return setup();
+  if(!canLogin())return setup();
   if(location.protocol==='file:')return notice('Google 연결은 GitHub Pages나 localhost에서 열어야 합니다.');
   if(!window.google?.accounts?.oauth2){
    notice('로그인 모듈을 준비하고 있습니다.');await prepareLogin();
@@ -201,6 +212,7 @@ function restoreRecord(r){
     error_callback:()=>failure('로그인 창을 닫았거나 팝업이 차단되었습니다. 브라우저에서 팝업을 허용하세요.'),
     callback:async r=>{
      if(id!==serial)return;
+     if(r.error==='access_denied')return failure('접근이 거부되었습니다. 계정 권한, 앱 공개 상태 또는 조직 정책을 확인하세요.');
      if(r.error||!r.access_token||!google.accounts.oauth2.hasGrantedAllScopes(r,scope))return failure('선택한 Drive 파일에 대한 권한이 필요합니다.');
      try{
       const info=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+r.access_token},cache:'no-store',redirect:'error'});
@@ -263,6 +275,7 @@ function restoreRecord(r){
   })
  }
  async function openDrive(origin,kind){
+  if(!valid(config))return $('hubOpen').onclick();
   notice('Drive 파일 선택기를 준비합니다.');
   const doc=await picker(kind);
   if(!doc)return notice('');
@@ -287,6 +300,7 @@ function restoreRecord(r){
  $('cloudSave').onclick=$('saveNow').onclick=()=>action(a=>vault.save(a));
  async function restoreSettings(){
   status();
+  if(published){prepareLogin();return}
   if(!('indexedDB' in window)||!window.crypto?.subtle){
    storageError=true;status();return;
   }

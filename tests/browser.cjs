@@ -73,6 +73,21 @@ const fixture={clientId:'654321-localtest.apps.googleusercontent.com',apiKey:'AI
  await click('#settings');await el('#remember').check();await submit();assert(await saved());
  await click('#settings');await reset();assert(!await saved());await reload();await state('설정 필요');
  console.log('PASS browser · opt-in, invalid config, reload, masked fields, encrypted settings only, mocked login, logout, opt-out and reset');
+ // Public defaults take precedence even when IndexedDB is unavailable.
+ const fresh=await context.newPage();
+ fresh.on('pageerror',e=>errors.push(e.message));
+ await fresh.addInitScript(()=>Object.defineProperty(window,'indexedDB',{get(){throw Error('public read')}}));
+ await fresh.route(url+'config.js',r=>r.fulfill({contentType:'text/javascript',body:'window.VOLLEY_GOOGLE='+JSON.stringify({...fixture,projectNumber:''})}));
+ await fresh.goto(url);await fresh.waitForFunction(()=>window.google!==undefined);
+ assert(await fresh.locator('#settings').isHidden());
+ assert.equal(await fresh.locator('#drive').innerText(),'Drive에서 열기');
+ await fresh.locator('#login').click();await fresh.locator('#driveStatus').waitFor({state:'visible'});
+ assert(await fresh.locator('#setup').isHidden());
+ await fresh.goto(url+'setup.html');
+ assert((await fresh.locator('#publicState').innerText()).includes('선택기 설정이 있습니다'));
+ assert(!(await fresh.locator('body').innerText()).includes(fixture.clientId));
+ await fresh.close();
+ console.log('PASS public site config, derived project number, no device setup, no IndexedDB dependency, masked operator check');
  // Corruption and storage restrictions must not block tab-only use.
  await page.evaluate(()=>new Promise(resolve=>{
   const req=indexedDB.open('volley-lab:settings');
