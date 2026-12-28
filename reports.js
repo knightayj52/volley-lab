@@ -19,6 +19,7 @@ function singleReport(a){
   const [title,unit]=logFields[k];add(title,values[k]+' '+unit);
  };
  if(attack){
+  if(a.data.auto)tips.push('자동 분석 · 단계와 공 위치는 추정입니다. '+(a.data.auto.near?'공과 손목이 가까운 시점을 타격 후보로 사용했습니다.':'공 접촉 미확인 · 자동 타격 후보는 손목 최고점 기준입니다.'));
   const m=spikeReview.metrics(a),r=strike(a),rpm=spinResult(a);
   metric('airtime',span(a,2,5));metric('toHit',span(a,2,4));add('타격 → 착지',showTime(span(a,4,5)));
   if(m.delay!=null)metric('delay',Math.round(m.delay*1000));

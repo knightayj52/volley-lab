@@ -1,0 +1,123 @@
+// Reproducible H.264 fixture with a moving ball. Body landmarks are synthetic.
+// Optional MODEL_DIR runs the production MediaPipe bundle on the empty scene.
+const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict');
+const {spawnSync}=require('node:child_process'),path=require('node:path'),fs=require('node:fs');
+const target='http://localhost:8127/volley-lab/';
+function clip(ball){
+ const raw=Buffer.alloc(320*240*3*40,30);
+ if(ball)for(let f=0;f<40;f++){
+  const x=70+5*f,y=Math.round(22+(f-15)**2*.28);
+  for(let u=-6;u<=6;u++)for(let v=-6;v<=6;v++)if(u*u+v*v<=36){
+   const j=((240*f+y+v)*320+x+u)*3;raw[j]=255;raw[j+1]=213;
+  }
+ }
+ const tmp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"volley-")),out=path.join(tmp,"test.mp4");
+ const r=spawnSync('ffmpeg',['-loglevel','error','-f','rawvideo','-s','320x240','-pix_fmt','rgb24','-r','30','-i','-','-pix_fmt','yuv420p','-c:v','libx264','-f','mp4','-movflags','+faststart',out],{input:raw});
+ assert.equal(r.status,0,r.stderr.toString());const buffer=fs.readFileSync(out);fs.rmSync(tmp,{recursive:true});return {name:'motion.mp4',mimeType:'video/mp4',buffer};
+}
+const moving=clip(true),empty=clip(false);
+function simulate(type){
+ poseEngine={detect(){
+  const f=s.f,h=f>=11&&f<31?Math.round(41*Math.sin((f-10)*Math.PI/22)):0;
+  function player(x,jump){
+   const y=144-jump;
+   const lm=Array(33);
+   for(const [i,u,v] of [[0,x,y-69],[11,x-13,y-49],[12,x+13,y-49],[23,x-9,y],[24,x+9,y],
+     [25,x-10,y+38],[26,x+10,y+38],[27,x-11,y+74],[28,x+11,y+74],
+     [13,x-20,y-20],[14,x+31,y-52],[15,x-25,y-17],[16,x+15,jump?Math.min(225,33+(f-21)**2):y-10]]){
+     lm[i]={x:u/320,y:v/240,visibility:1};
+   }
+   return lm;
+  }
+  if(type==='none')return {landmarks:[]};
+  if(type==='error')throw Error('synthetic');
+  const list=[player(160,h)];
+  if(type==='two'){
+   const setter=player(80,0);
+   if(f===4)for(const k of [15,16])setter[k]={x:(k===15?86:94)/320,y:59/240,visibility:1};
+   list.unshift(setter);
+  }
+  if(type==='left')[15,13].forEach(k=>{const p=list[0];[p[k],p[k+1]]=[p[k+1],p[k]]});
+  return {landmarks:list};
+ }};
+}
+async function suite(engine){
+ const b=await engine.launch(engine===chromium?{executablePath:process.env.CHROME_BIN,args:['--disable-gpu']}: {});
+ try{
+ const p=await b.newPage({isMobile:true,hasTouch:true,viewport:{width:375,height:760}});
+ p.setDefaultTimeout(18000);
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());
+ await p.route('**/*',r=>{
+  const url=r.request().url(),name=new URL(url).pathname.split('/').pop();
+  if(url.startsWith('blob:'))return r.continue();
+  if(url===target+'config.js')return r.fulfill({body:'window.VOLLEY_GOOGLE={}',contentType:'text/javascript'});
+  if(url.startsWith(target)&&/^[\w.-]*$/.test(name)&&!name.startsWith('.'))return r.fulfill({path:path.join(__dirname,'..',name||'index.html')});
+  if(process.env.MODEL_DIR&&/^(vision_.*|pose_landmarker_lite.task)$/.test(name)){
+   const file=path.join(process.env.MODEL_DIR,/wasm/.test(name)?'wasm':'',name);
+   if(fs.existsSync(file))return r.fulfill({path:file,headers:{'access-control-allow-origin':'*'},contentType:name.endsWith('wasm')?'application/wasm':name.endsWith('task')?'application/octet-stream':'text/javascript'});
+  }
+  return r.abort();
+ });
+ await p.goto(target);
+ await p.evaluate(()=>document.addEventListener('error',e=>{if(e.target.tagName==='VIDEO')window.lastError=e.target.error?.message},true));
+ const upload=async (type,file=moving)=>{
+  if(type)await p.evaluate(simulate,type);
+  await p.evaluate(()=>{window.oldClip=s});await p.setInputFiles('#file',file);await p.waitForFunction(()=>s!==window.oldClip||!busy&&$('msg').textContent.includes('재생할 수'),null,{timeout:25000});assert(await p.evaluate(()=>s!==window.oldClip),'video open failed '+await p.evaluate(()=>window.lastError));
+  await p.waitForFunction(()=>s.data.auto||s.issue||document.querySelector('#playerChoices button'),null,{timeout:60000});
+ };
+ const done=()=>p.waitForFunction(()=>!busy&&!document.querySelector('#autoDialog').open);
+ const snap=()=>p.evaluate(()=>({meta:s.data.auto,hand:s.data.hand,marks:M(s),issue:s.issue,release:s.data.release,apex:s.data.apex,n:s.n}));
+ assert(await p.isHidden('#tabs'));
+ assert(await p.evaluate(()=>$('empty').clientWidth<innerWidth));
+ if(process.env.SHOTS)await p.screenshot({path:'/tmp/open.png'});
+ if(process.env.MODEL_DIR&&engine===chromium){
+  await upload(null,empty);await done();
+  assert.match((await snap()).issue,/선수를 찾지/,JSON.stringify(await snap()));
+  console.log('PASS production pose model initialized, no person on blank clip');
+  if(process.env.ONE_CLIP&&process.env.TWO_CLIP){
+   await upload(null,process.env.ONE_CLIP);await done();
+   assert((await snap()).meta?.frames>=3,JSON.stringify(await snap()));
+   console.log('PASS real model, one person');
+   await upload(null,process.env.TWO_CLIP);
+   assert.equal(await p.locator('#playerChoices button').count(),2);
+   await p.locator('#playerChoices button').first().click();await done();
+   assert((await snap()).meta?.frames>=3,JSON.stringify(await snap()));
+   console.log('PASS real model, two people');
+  }
+ }
+ await upload('one');await done();
+ let result=await snap();console.log(engine.name(),result);
+ assert(result.meta?.near&&result.meta.balls>=30&&result.marks[4]>=19&&result.marks[4]<=23&&result.apex!=null);
+ assert(await p.isVisible('#autoReport'));
+ await p.click('#next');
+ await p.waitForFunction(()=>!s.v.seeking);
+ assert(await p.evaluate(()=>{
+  const canvas=document.createElement('canvas');canvas.width=320;canvas.height=240;
+  const ctx=canvas.getContext('2d');ctx.drawImage(s.v,0,0);
+  return ctx.getImageData(0,0,320,240).data.some((n,i)=>i%4===0&&n>180);
+ }), 'decoded frames after analysis');
+ for(const width of [320,375,390,430,768,1280]){
+  await p.setViewportSize({width,height:780});
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+width);
+ }
+ if(process.env.SHOTS)await p.screenshot({path:'/tmp/result.png'});
+ await p.click('#autoReport');await p.keyboard.press('Escape');
+ await p.click('#expertMode');assert(await p.isVisible('#pickPlayer'));
+ await p.evaluate(()=>{const record=JSON.parse(JSON.stringify(snapshot()));restoreRecord(record)});
+ await p.click('#simpleMode');assert.deepEqual(await snap(),result);
+ await upload('two');assert.equal(await p.locator('#playerChoices button').count(),2);
+ await p.locator('#playerChoices button').nth(1).click();await done();
+ assert.deepEqual((await snap()).marks,result.marks);assert.equal((await snap()).release,4);
+ await upload('two');await p.click('#abortAuto');await done();assert.match((await snap()).issue,/중단/);
+ await upload('left',empty);await done();result=await snap();
+ assert.equal(result.hand,6);assert(!result.meta.near&&result.meta.balls===0);assert.match(await p.innerText('#autoCard'),/손목 최고점/);
+ await upload('none');await done();assert.match((await snap()).issue,/선수를 찾지/);
+ await upload('error');await done();assert.match((await snap()).issue,/분석하지 못/);
+ await p.evaluate(simulate,'one');await p.click('#autoRetry');await done();assert((await snap()).meta.near);
+ await p.click('#expertMode');await p.setInputFiles('#file',empty);
+ await p.waitForFunction(()=>!busy&&s.n&&!s.data.auto);assert(await p.isHidden('#autoDialog'));
+ assert.deepEqual(errors,[]);
+ console.log('PASS',engine.name(),'auto, left, right, selection, cancellation, missing, error, retry, restore, expert');
+ }finally{await b.close()}
+}
+(async()=>{for(const engine of [webkit,chromium])await suite(engine)})().catch(e=>{console.error(e);process.exitCode=1});

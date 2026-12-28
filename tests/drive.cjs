@@ -46,7 +46,7 @@ async function device(browser,width,published=false){
  });
  const page=await context.newPage();page.setDefaultTimeout(6000);
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- await page.goto(site);
+ await page.goto(site);await page.click('#expertMode');
  const click=q=>page.locator(q).click(),wait=t=>page.waitForFunction(t=>document.querySelector('#vaultNote').textContent.includes(t),t);
  if(published){
   assert(await page.locator('#settings').isHidden());
@@ -78,12 +78,14 @@ async function device(browser,width,published=false){
  try{
   const a=await device(b,1100);
   await a.page.evaluate(()=>openVideo(new File(['abc'],'test.mp4',{type:'video/mp4'})));
+  await a.page.evaluate(()=>s.data.auto={frames:81,balls:12,jumps:1,near:true});await a.click('#simpleMode');
   await a.edit(25);await a.click('#putMovie');await a.wait('원본 저장 완료');
   await a.click('#saveNow');await a.wait('분석 저장 완료');assert.equal(await a.count(),1);
   const d=await device(b,360,true);assert.equal(await d.count(),1);
   await d.click('#drive');await d.wait('동기화 완료');assert(await d.page.locator('#hub').isVisible());
   await d.click('#hub [data-close]');
-  await d.load();assert.equal(await d.page.evaluate(()=>M(s)[5]),25);
+  await d.click('#simpleMode');await d.load();assert.equal(await d.page.evaluate(()=>M(s)[5]),25);
+  assert.match(await d.page.innerText('#autoBody'),/81 \/ 90/);await d.click('#expertMode');await a.click('#expertMode');
   await d.edit(28);await d.click('#autoDrive');await d.wait('분석 저장 완료');
   assert.equal(await d.count(),1);assert.equal(store.filter(v=>v.f.appProperties.kind==='movie').length,1);
   await a.edit(30);await a.click('#saveNow');await a.wait('동시 수정');assert.equal(await a.count(),0);

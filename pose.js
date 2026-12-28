@@ -8,7 +8,7 @@ async function getPoseEngine(){
   const vision=await FilesetResolver.forVisionTasks(base+'/wasm');
   poseEngine=await PoseLandmarker.createFromOptions(vision,{
    baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'CPU'},
-   runningMode:'IMAGE',numPoses:5,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.45
+   runningMode:'IMAGE',numPoses:12,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.45
   })
  }
  return poseEngine

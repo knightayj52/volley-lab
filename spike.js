@@ -50,10 +50,9 @@ const spikeReview = (() => {
     }
     return jumps;
   }
-  function suggest(a){
+  function all(a){
     const jumps=runs(a).flatMap(jumpCandidates);
-    const jump=best(jumps,q=>-Math.abs(q.peak.t-sec(a,a.f)));
-    if(!jump)return null;
+    return jumps.map(jump=>{
     const {take,land,plant,stride,leg,air}=jump,k=a.data.hand;
     const raised=air.filter(q=>q.t>take.t&&visible(q.p[k])&&visible(q.p[k-4])&&q.p[k].y<q.p[k-4].y);
     const contact=best(raised.filter(q=>trusted(q.p[0])&&distance(q.p[0],q.p[k])<leg*.4),
@@ -66,7 +65,11 @@ const spikeReview = (() => {
     const candidate=[stride,plant,take,draw,hit,land].map(q=>q?.f??null);
     const reasons=['디딤 전 발목 간격 최대','디딤 직전 골반 최저점','두 발목 상승','팔꿈치 굽힘 최대',
       contact?'공과 손목이 가장 가까움':'손목 최고점 · 접촉 확인 필요','발목이 기준선에 복귀'];
-    return {candidate,reasons,count:jumps.length};
+    return {candidate,reasons,count:jumps.length,peakTime:jump.peak.t,near:!!contact};
+    });
+  }
+  function suggest(a){
+    return best(all(a),q=>-Math.abs(q.peakTime-sec(a,a.f)));
   }
   function merge(existing,candidate){
     const next=candidate.map((f,i)=>existing[i]??f);
@@ -110,7 +113,7 @@ const spikeReview = (() => {
     }
     return out;
   }
-  return {suggest,merge,metrics};
+  return {all,suggest,merge,metrics};
 })();
 
 let reviewDraft=null;
