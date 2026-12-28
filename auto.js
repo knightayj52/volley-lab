@@ -20,7 +20,7 @@ window.quickAnalyze=(()=>{
   $('autoReport').hidden=!a.n||!Object.keys(a.data.points).length;
   $('autoRetry').hidden=!a.n;
   $('autoRetry').textContent=meta?'다시 분석':'자동 분석 시작';
-  $('autoTitle').textContent=!a.n?'스파이크 촬영 팁':a.issue||(!meta?'현재 영상':meta.jumps?'점프 분석 결과':meta.set!=null?'토스 동작 후보':'선수 추적 결과');
+  $('autoTitle').textContent=!a.n?'스파이크 촬영 팁':a.issue||(!meta?'현재 영상':meta.proxy?'공격 장면 추정':meta.jumps?'점프 분석 결과':meta.set!=null?'토스 동작 후보':'선수 추적 결과');
   if(!a.n){
    line('선수 한 명은 자동으로 추적합니다. 가로와 세로 영상 모두 사용할 수 있습니다.');
    line('도움닫기부터 착지까지 발과 공이 모두 보이는 짧은 영상을 추천합니다. 처음에는 인터넷에서 분석 모델을 내려받습니다.','small');
@@ -28,7 +28,7 @@ window.quickAnalyze=(()=>{
   }
   if(a.issue)line(a.detail);
   if(!meta){if(!a.issue)line('기존 기록은 그대로 유지됩니다. 상세 리포트나 전문가 모드에서 확인하세요.');return}
-  line('선수 '+meta.frames+' / '+a.n+' 프레임 · 공 후보 '+meta.balls+' 프레임'+(meta.jumps>1?' · 점프 '+meta.jumps+'회 중 대표 장면':'') ,'small');
+  line('선수 감지 '+meta.frames+' / '+a.n+' 프레임'+(meta.filled?' · 보간 '+meta.filled+'프레임':'')+' · 공 후보 '+meta.balls+' 프레임'+(meta.jumps>1?' · 점프 '+meta.jumps+'회 중 대표 장면':'') ,'small');
   const hit=M(a)[4],m=spikeReview.metrics(a),c=Lab.chain(a),t=Lab.timing(a),r=strike(a);
   const grid=tag('div','','stats'),links=tag('div','','tools');
   function stat(k,v){
@@ -46,9 +46,29 @@ window.quickAnalyze=(()=>{
   if(c.depth&&c.max!=null)stat('어깨 · 골반 각도 차이',c.max+'°');
   if(meta.near){stat('화면상 공 속도',r.speed);stat('비행각',r.angle)}
   if(t.jump!=null)stat('릴리스 → 도약',t.jump+' ms');
+  const alt=meta.proxy;
+  if(alt){
+   stat('상승 시작 추정',sec(a,alt.take).toFixed(2)+'초');
+   if(alt.hit!=null)stat('타격 후보',sec(a,alt.hit).toFixed(2)+'초');
+   stat('하강 종료 추정',sec(a,alt.land).toFixed(2)+'초');
+   if(a.data.apex!=null)stat('공 정점 추정',sec(a,a.data.apex).toFixed(2)+'초');
+  }
   body.append(grid);
   jump('토스 후보',meta.set);jump('릴리스',a.data.release);jump('공 정점',a.data.apex);
   M(a).forEach((f,i)=>jump(i===4?'타격 후보':spike[i][0],f));jump('골반 정점',m.peak);
+  if(alt){
+   jump('상승 시작',alt.take);jump('머리 정점',alt.peak);jump('타격 후보',alt.hit);jump('하강 종료',alt.land);
+  }
+  const moment=alt?.hit??hit??alt?.peak;
+  if(moment!=null){
+   const replay=tag('button','▶ 공격 다시 보기 · 0.25×','primary');
+   replay.onclick=()=>{
+    stop();zoom=true;$('rate').value='0.25';
+    const start=frame(a,sec(a,moment)-1.45),end=frame(a,sec(a,moment)+.85);
+    seek(start);a.reviewEnd=end;play();$('stage').scrollIntoView({block:'nearest'});
+   };
+   body.append(replay);
+  }
   body.append(links);
   if(hit!=null){
    line((a.data.hand===7?'오른팔':'왼팔')+' 기준 · '+(meta.near?'공과 손목이 가까워진 순간입니다. 실제 접촉은 영상에서 확인하세요.':'공 접촉을 확인하지 못해 손목 최고점을 타격 후보로 표시했습니다.'));
@@ -57,6 +77,9 @@ window.quickAnalyze=(()=>{
    if(meta.near&&t.relative!=null)line(t.relative===0?'공 정점과 도약이 같은 프레임입니다.':'공 정점보다 '+Math.abs(t.relative)+' ms '+(t.relative<0?'먼저':'뒤에')+' 도약한 것으로 추정합니다.');
    for(const tip of [...armFeedback(a,m,r).filter(x=>x.startsWith('팔꿈치 내각이')||x.startsWith('타격 시 몸통')).slice(0,1),
      ...Lab.training(a,c,t,Lab.steps(a)).filter(x=>!x.startsWith('다음 시도')).slice(0,2)])line(tip);
+  }else if(alt){
+   line(alt.hit!=null?'공이 내려오다가 방향이 바뀌는 순간을 타격 후보로 잡았습니다. 손과 공의 접촉은 확인되지 않았습니다.':'공의 하강 구간에서 머리가 올라가는 동작이 보입니다. 타격 시점은 확인되지 않았습니다.');
+   line('관절 추적이 불안정해 팔과 하체 표시를 생략하고 파란 점선으로 머리 경로를 표시했습니다. 체공시간과 팔꿈치 각도는 계산에서 제외했습니다.','small');
   }else if(meta.set!=null)line('두 손에서 공이 위로 멀어지는 장면입니다. 백토스 목표와 두 영상 비교는 전문가 모드에서 확인하세요.');
   else line('도약부터 착지까지 이어지는 공격을 확인하지 못했습니다. 선수의 몸 전체가 보이고 카메라가 고정된 장면에서 더 잘 동작합니다.');
   if(meta.frames<a.n*.65)line('선수 추적이 끊긴 구간이 있습니다. 선수들이 겹치지 않는 짧은 장면으로 다시 시도해 보세요.');
@@ -118,39 +141,96 @@ window.quickAnalyze=(()=>{
     node.width=Math.max(1,Math.floor(w*k));node.height=Math.max(1,Math.floor(h*k));
     return {node,k,ctx:node.getContext('2d',{willReadFrequently:true})};
    }
-   const large=layer(960),small=layer(480),W=small.node.width,H=small.node.height;
+   const large=layer(960),small=layer(640),W=small.node.width,H=small.node.height;
    const monitor=$('scanFrame');monitor.width=W;monitor.height=H;
    const paint=monitor.getContext('2d');
-   const frames=[],balls=[],detect=AutoMotion.detector(W,H,small.k);
+   const frames=[],balls=[];
    let chosen,at=-1;
-   // Look for a frame that includes more of the court before asking just once.
+   const tile=document.createElement('canvas');tile.width=tile.height=352;
+   const tileCtx=tile.getContext('2d');
+   function crop(x,y,side){
+    const l=x-side/2,t=y-side/2;
+    tileCtx.fillStyle='#333';tileCtx.fillRect(0,0,352,352);
+    tileCtx.drawImage(v,l,t,side,side,0,0,352,352);
+    return candidates(model.detect(tile),side,side).map(p=>{
+     p.x+=l;p.y+=t;
+     for(const [id,q] of Object.entries(p.points)){
+      q.x=+(q.x+l).toFixed(1);q.y=+(q.y+t).toFixed(1);
+      if(q.x<0||q.x>w||q.y<0||q.y>h)delete p.points[id];
+     }
+     return p;
+    }).filter(p=>p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h&&p.points[1]&&hip(p.points));
+   }
+   function distinct(list){
+    const kept=[];
+    for(const p of list.sort((a,b)=>quality(b)-quality(a))){
+     if(!kept.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<Math.max(p.radius,q.radius)*1.48))kept.push(p);
+    }
+    return kept;
+   }
+   function quality(p){
+    const a=p.points,mid=hip(a);
+    return Object.values(a).filter(trusted).length+(a[1]&&mid&&mid.y-a[1].y>p.radius?5:0);
+   }
    status('선수를 찾고 있습니다','여러 명이 보이면 내 번호를 한 번만 선택하세요.');
    const samples=[...new Set([0,.18,.4,.65,.85].map(r=>Math.floor(r*a.n)))];
-   let group=[];
+   let group=[],rank=-1;
+   const background=[];
+   const tiled=Math.max(w,h)>460;
    for(const f of samples){
     check();await moveTo(a,f);check();
     large.ctx.drawImage(v,0,0,large.node.width,large.node.height);
-    const options=candidates(model.detect(large.node),w,h);
-    if(options.length>group.length){at=f;group=options}
+    small.ctx.drawImage(large.node,0,0,W,H);background.push(small.ctx.getImageData(0,0,W,H).data);
+    let options=candidates(model.detect(large.node),w,h);
+    if(tiled){
+     const side=Math.max(w,h)*.52;
+     const nx=Math.ceil(w/(side*.8)),ny=Math.ceil(h/(side*.8));
+     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+      check();options.push(...crop((i+.5)*w/nx,(j+.5)*h/ny,side));
+      await new Promise(r=>setTimeout(r,0));
+     }
+     options=distinct(options.filter(p=>quality(p)>=12));
+    }
+    const score=options.length*25+options.reduce((n,p)=>n+quality(p),0);
+    if(score>rank){at=f;group=options;rank=score}
    }
    if(group.length>1){
     await moveTo(a,at);check();
     chosen=await choose(group,v,task);check();
     $('people').hidden=true;progress.hidden=false;
    }
-
-   // Prime a distinct seek even if the clip is at the first frame.
+   const detect=AutoMotion.detector(W,H,small.k,background);
+   const target=chosen||group[0];
+   const focus=tiled&&target&&target.radius<Math.max(w,h)*.105;
+   // Follow away from the chosen frame in each direction. Keep coordinates in source space.
+   const order=Array.from({length:a.n},(_,i)=>!focus?i:i<a.n-at?at+i:a.n-1-i);
+   let last=target,vx=0,vy=0,missing=0;
    a.f=-1;
-   for(let f=0;f<a.n;f++){
+   for(const [step,f] of order.entries()){
     check();await moveTo(a,f);check();
     large.ctx.drawImage(v,0,0,large.node.width,large.node.height);
     small.ctx.drawImage(large.node,0,0,W,H);
     const img=small.ctx.getImageData(0,0,W,H);
-    const list=frames[f]=candidates(model.detect(large.node),w,h);
+    if(f===at-1){last=target;vx=vy=missing=0}
+    const pred=focus?{x:last.x+vx*(missing+1),y:last.y+vy*(missing+1),radius:last.radius}:null;
+    let list=focus?crop(pred.x,pred.y,target.radius*(missing?12:9.6)):candidates(model.detect(large.node),w,h);
+    if(focus&&(!chosen&&step%6===0||missing>1||f===at)){
+     list=distinct([...list,...(f===at?group:candidates(model.detect(large.node),w,h))]);
+    }
     for(const p of list)p.shirt=AutoMotion.shirt(p,img,small.k);
+    if(f===at&&focus&&!list.some(q=>Math.hypot(q.x-target.x,q.y-target.y)<target.radius)){
+     target.shirt=AutoMotion.shirt(target,img,small.k);list.push(target);
+    }
+    frames[f]=list;
     balls[f]=detect(img);
+    if(focus){
+     const q=closest(list,pred,false);
+     if(q){
+      vx=.5*vx+.5*(q.x-last.x)/(missing+1);vy=.5*vy+.5*(q.y-last.y)/(missing+1);
+      last=q;missing=0;
+     }else missing=Math.min(missing+1,6);
+    }
     if(chosen&&f===at&&!chosen.shirt){
-     // A repeated detection need not preserve array order.
      const match=closest(list,chosen,false);
      if(!match)throw Error('missing');
      chosen=match;
@@ -159,14 +239,14 @@ window.quickAnalyze=(()=>{
      monitor.hidden=true;at=f;chosen=await choose(list,v,task);check();
      $('people').hidden=true;progress.hidden=false;
     }
-    if(f%3===0||f===a.n-1){
+    if(step%3===0||step===a.n-1){
      monitor.hidden=false;paint.drawImage(small.node,0,0);
      paint.strokeStyle='#79deff';paint.lineWidth=1.6;
      for(const {points} of list)for(const [l,r] of edges){
       const u=points[l],b=points[r];if(!u||!b)continue;
       paint.beginPath();paint.setLineDash(u.h||b.h?[3,3]:[]);paint.moveTo(u.x*small.k,u.y*small.k);paint.lineTo(b.x*small.k,b.y*small.k);paint.stroke();
      }
-     status('선수와 공 추적 중 · '+Math.round((f+1)/a.n*100)+'%',(f+1)+' / '+a.n+' 프레임 · 이 창을 열어 두세요.',100*(f+1)/a.n);
+     status('선수와 공 추적 중 · '+Math.round((step+1)/a.n*100)+'%',(step+1)+' / '+a.n+' 프레임 · 이 창을 열어 두세요.',100*(step+1)/a.n);
      await new Promise(r=>setTimeout(r,0));
     }
    }
@@ -177,7 +257,8 @@ window.quickAnalyze=(()=>{
    if(meta.frames<3)throw Error('missing');
    check();checkpoint();a.data=draft.data;a.data.auto=meta;
    a.anchor={x:chosen.x,y:chosen.y,f:at};
-   finalFrame=M(a)[4]??M(a)[2]??meta.set??at;
+   finalFrame=M(a)[4]??meta.proxy?.hit??meta.proxy?.peak??M(a)[2]??meta.set??at;
+   if(meta.proxy||M(a)[4]!=null)zoom=true;
    preview=-1;showOverlays=true;
   }catch(e){
    const issue=e.message==='cancel'?'분석을 중단했습니다':e.message==='missing'?'선수를 찾지 못했습니다':stage==='model'?'분석 모델을 열지 못했습니다':'영상을 분석하지 못했습니다';
@@ -188,7 +269,7 @@ window.quickAnalyze=(()=>{
    $('peopleFrame').onclick=null;$('peopleFrame').width=1;$('playerChoices').replaceChildren();
    $('scanFrame').width=1;$('scanFrame').hidden=true;
    dialog.close();seek(finalFrame);refresh();
-   if(innerWidth<901)$('autoCard').scrollIntoView({block:'nearest'});
+   if(innerWidth<901)$('stage').scrollIntoView({block:'start'});
   }
  }
  $('expertMode').onclick=$('autoExpert').onclick=()=>mode(false);

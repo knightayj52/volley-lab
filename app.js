@@ -31,7 +31,24 @@ if(trusted(end)){let q=b.real(end),dx=q.x-.5,dy=q.y-.7;o.delta=Math.round(100*Ma
 function line(c,p,q,col,w=3,dash=false){if(!p||!q)return;c.beginPath();c.setLineDash(dash?[6,6]:[]);c.strokeStyle=col;c.lineWidth=w;c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke();c.setLineDash([])}
 function dot(c,p,r,col){if(!p)return;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.fillStyle=col;c.fill()}
 function text(c,str,x,y,color=white,size=21){c.fillStyle=color;c.font='600 '+size+'px system-ui';c.fillText(str,x,y)}
-function view(a,X,W){let p=P(a,a.f),v=a.v,h=hip(p)||p[1]||p[8]||p[9],z=zoom&&h?2.25:1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
+function cameraCenter(a){
+ const center=f=>{const p=P(a,f),proxy=a.data.auto?.proxy;
+ if(proxy&&p[1]&&f>=proxy.take-6&&f<=proxy.land+6)return {x:p[1].x,y:p[1].y+a.v.videoHeight*.056};
+ return hip(p)||p[1]||p[8]||p[9]};
+ const point=center(a.f);
+ if(!zoom||!a.data.auto)return point;
+ let x=0,y=0,n=0;
+ for(let f=Math.max(0,a.f-3);f<=Math.min(a.n-1,a.f+3);f++){
+  const q=center(f);if(q){x+=q.x;y+=q.y;n++}
+ }
+ if(n)return {x:x/n,y:y/n};
+ for(let i=4;i<=Math.min(45,a.n);i++){
+  const q=center(a.f-i)||center(a.f+i);
+  if(q)return q;
+ }
+ return null;
+}
+function view(a,X,W){let p=P(a,a.f),v=a.v,h=cameraCenter(a),z=zoom&&h?2.25:1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
 let pt=q=>q&&({x:q.x*scale+dx+X,y:q.y*scale+dy});a.unmap=(x,y)=>({x:(x-X-dx)/scale,y:(y-dy)/scale});
 ctx.save();ctx.beginPath();ctx.rect(X,0,W,C.height);ctx.clip();ctx.drawImage(v,X+dx,dy,w,k);if(a.anchor&&a.anchor.f===a.f&&!P(a,a.f)[1]&&!playing&&showOverlays){const hit=pt(a.anchor);dot(ctx,hit,13,'#42edc8');dot(ctx,hit,6,'#13151c')}
 if(!showOverlays){ctx.restore();return}
@@ -40,11 +57,22 @@ if(b){let t=pt(b.px(target));if(!isAttack(a.i)){line(ctx,{x:t.x-12,y:t.y},{x:t.x
 if(!isAttack(a.i)&&o.ideal)for(let f=o.l+1;f<=o.r;f++){let p0=pt(b.px(o.ideal(f-1))),p1=pt(b.px(o.ideal(f)));line(ctx,p0,{x:p0.x+.63*(p1.x-p0.x),y:p0.y+.63*(p1.y-p0.y)},pink,3)}}
 if(!cmp()&&$('edit').open&&rec?.state!=='recording')a.data.ref.forEach((q,i)=>{if(q){dot(ctx,pt(q),6,pink);text(ctx,''+(i+1),pt(q).x+8,pt(q).y,pink,18)}});
 let sp=isAttack(a.i);
+const rough=a.data.auto?.proxy;
 for(let f=Math.max(0,Math.min(a.f-60,M(a)[2]??a.f),a.f-600);f<=a.f;f++){
 let u=P(a,f),prev=P(a,f-1),ball=u[0],color=!sp&&o.ideal&&f>=o.l&&f<=o.r&&ball&&trusted(ball)?(o.gap(f)<=.210000001?green:yellow):white;
 if(ball&&!trusted(ball))color='#ff974e';if(ball){line(ctx,pt(prev[0]),pt(ball),color,3,!trusted(ball)||!trusted(prev[0]));dot(ctx,pt(ball),f===a.f?8:3,color)}
-if(sp){for(let fn of [hip,t=>t[a.data.hand]]){let q=fn(u),r=fn(prev);if(q&&r)line(ctx,pt(r),pt(q),fn===hip?blue:pink,4,q.h||r.h)}}}
+if(rough&&a.f>=rough.take&&a.f<=rough.land){
+ if(f>rough.take)line(ctx,pt(prev[1]),pt(u[1]),blue,3,true);
+}else if(sp){for(let fn of [hip,t=>t[a.data.hand]]){let q=fn(u),r=fn(prev);if(q&&r)line(ctx,pt(r),pt(q),fn===hip?blue:pink,4,q.h||r.h)}}}
 if(sp&&a.f===M(a)[4])impactOverlay(a,pt);
+if(rough&&a.f>=rough.take&&a.f<=rough.land&&p[1]){
+ const q=pt(p[1]);ctx.strokeStyle=blue;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,21,0,Math.PI*2);ctx.stroke();
+ text(ctx,'머리 경로',clamp(q.x+35,X+10,X+W-130),q.y+10,blue,22);
+}
+if(rough&&a.f===rough.hit&&p[0]){
+ const q=pt(p[0]);ctx.strokeStyle=yellow;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,23,0,Math.PI*2);ctx.stroke();
+ text(ctx,'타격 후보',clamp(q.x-45,X+10,X+W-140),Math.max(95,q.y-36),yellow,24);
+}
 ctx.shadowBlur=4;ctx.shadowColor='black';
 edges.forEach(([i,j])=>{let h=p[i]?.h||p[j]?.h;line(ctx,pt(p[i]),pt(p[j]),h?yellow:blue,3,h)});
 for(let i=1;i<=13;i++)if(p[i])dot(ctx,pt(p[i]),i===1?8:5,p[i].h?yellow:white);
@@ -150,20 +178,20 @@ if(typeof drawJointMetrics==='function')drawJointMetrics();
 $('empty').hidden=ok;$('openLabel').hidden=cmp();$('prompt').textContent=idx===5?'스파이크 A와 B를 준비하세요':cmp()?'두 백토스의 비행 구간을 지정하세요':window.quickAnalyze?.simple()?'영상 한 편으로 시작하세요':labels[idx]+' 영상을 열어 주세요';$('sub').textContent=idx===5?'각 영상에서 도약, 타격, 착지를 순서대로 지정하세요.':cmp()?'A와 B에서 각각 접촉 · 릴리스와 공 도착 시점을 등록하세요.':window.quickAnalyze?.simple()?'여러 명이 나오면 내 번호만 선택하세요.':'영상을 여기에 놓거나 기기에서 선택하세요.';$('bar').disabled=!ok;
 ctx.fillStyle='#08090c';ctx.fillRect(0,0,C.width,C.height);if(ok){if(cmp()){const [a,b]=pair();view(a,0,640);view(b,640,640)}else view(s,0,C.width)}
 $('name').textContent=idx===5?'타격 동기화':cmp()?'비행 구간 동기화':s.name||'영상 대기 중';$('bar').max=cmp()?1000:Math.max(1,s.n-1);$('bar').value=cmp()?progress*1000:s.f;$('time').textContent=cmp()?(progress*100).toFixed(1)+'%':fmt(sec(s,s.f))+(s.n?'  ·  '+(s.f+1)+' / '+s.n+' F':'');
-$('zoom').textContent='선수 확대 '+(zoom?'ON':'OFF');$('zoom').classList.toggle('on',zoom);
+$('zoom').textContent=zoom&&!cmp()&&!cameraCenter(s)?'확대 대기 · 추적 없음':'선수 확대 '+(zoom?'ON':'OFF');$('zoom').classList.toggle('on',zoom);
 $('hint').textContent=busy?'추적 중 · 완료 후 자동 추정 위치를 확인하세요.':!cmp()&&s.n?(zoom&&!hip(P(s,s.f))&&!P(s,s.f)[1]&&!P(s,s.f)[8]&&!P(s,s.f)[9]?'이 프레임에 머리나 고관절을 표시하면 확대됩니다.':$('edit').open?'화면에서 '+$('point').selectedOptions[0].textContent+' 위치를 찍으세요.':''):'';
 if(contactMode())$('hint').textContent='손과 공이 맞닿은 곳을 눌러 접촉점을 기록하세요.';
 if(!cmp()){let i=preview>=0?preview:Math.max(0,phaseAt(s));Array.from($('phases').children).forEach((x,j)=>x.classList.toggle('active',j===i));$('coachTitle').textContent=modes()[i][0]+' · 일반 코칭';$('coachText').textContent=modes()[i][2]}if(!window.quickAnalyze?.simple())graph()}
 function refresh(){window.quickAnalyze?.render();window.vault?.change();if(typeof refreshAI==='function')refreshAI();stats();phases();draw();$('fps').value=s.data.fps;$('hand').value=s.data.hand;$('fps').disabled=!!s.pts;$('fpsNote').textContent=s.pts?'영상의 프레임별 표시 시각을 사용합니다.':'고정 프레임 간격으로 추정합니다. 영상 속성에 표시된 FPS를 확인하세요.'}
 function place(a,f){a.f=clamp(Math.round(f),0,a.n-1);a.v.currentTime=sec(a,a.f)+.25*((a.f<a.n-1?sec(a,a.f+1):a.v.duration)-sec(a,a.f))}
 function seek(f){if(!ready()||busy)return;preview=-1;if(cmp()){progress=clamp(f/1000,0,1);for(let a of pair())place(a,syncFrame(a,progress))}else place(s,f);draw()}
-function stop(){cancelAnimationFrame(ticket);playing=false;clips.forEach(a=>a.v.pause());$('play').textContent='▶ 재생';if(rec?.state==='recording')rec.stop()}
+function stop(){if(s)delete s.reviewEnd;cancelAnimationFrame(ticket);playing=false;clips.forEach(a=>a.v.pause());$('play').textContent='▶ 재생';if(rec?.state==='recording')rec.stop()}
 function loopReached(a){
  const range=a.loop;
  return range?.enabled && (a.v.ended || (range.end+1<a.n&&a.v.currentTime>=sec(a,range.end+1)));
 }
 function tick(){if(!playing)return;if(cmp()){let p=base+(performance.now()-clock)/1000*+$('rate').value/Math.max(...pair().map(a=>span(a,2,idx===5?5:4)));if(p>=1){seek(1000);stop();return}if(pair().every(a=>!a.v.seeking))seek(p*1000)}else{if(loopReached(s)){place(s,s.loop.start);if(s.v.paused)s.v.play().catch(()=>stop())}
- s.f=frame(s,s.v.currentTime);draw();if(s.v.ended){stop();return}}ticket=requestAnimationFrame(tick)}
+ s.f=frame(s,s.v.currentTime);draw();if(s.reviewEnd!=null&&s.f>=s.reviewEnd){stop();return}if(s.v.ended){stop();return}}ticket=requestAnimationFrame(tick)}
 function play(){if(playing)return stop();if(!ready()||busy)return;preview=-1;playing=true;$('play').textContent='Ⅱ 정지';if(cmp()){clock=performance.now();base=progress>=1?0:progress}else{if(s.loop?.enabled&&(s.f<s.loop.start||s.f>=s.loop.end))place(s,s.loop.start);
 else if(s.f>=s.n-1)s.v.currentTime=0;s.v.playbackRate=+$('rate').value;s.v.play().catch(()=>stop())}tick()}
 function step(n){if(busy)return;stop();if(!ready())return;if(cmp()){let a=pair()[0],f=clamp(a.f+n,M(a)[2],M(a)[idx===5?5:4]);seek(syncPosition(a,f)*1000)}else seek(s.f+n)}
