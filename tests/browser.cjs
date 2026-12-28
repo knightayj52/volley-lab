@@ -100,7 +100,7 @@ const fixture={clientId:'654321-localtest.apps.googleusercontent.com',apiKey:'AI
  await el('#remember').uncheck();await submit();await state('이 탭');
  console.log('PASS browser · invalid stored data, blocked storage, tab fallback');
  await page.close();
- const ui=await context.newPage();ui.on('pageerror',e=>errors.push(e.message));await ui.goto(url);
+ const ui=await context.newPage();ui.on('pageerror',e=>errors.push(e.message));await ui.goto(url);await ui.click('#expertMode');
  for(const width of [320,375,390,768,1280]){
   await ui.setViewportSize({width,height:812});
   await ui.locator('#settings').click();

@@ -25,6 +25,11 @@ function restoreRecord(r){
   return {x:p.x,y:p.y,h:!!p.h,a:!!p.a,...(p.quality!=null?{quality:p.quality}:{}),...(p.filled?{filled:true}:{})}
  };
  const safe={marks:d.marks.slice(),hand:d.hand,fps:d.fps,ref:d.ref.map(p=>p?point(p):null),points:{}};
+ if(isAttack(idx)&&d.auto&&typeof d.auto==='object'){
+  safe.auto={near:d.auto.near===true};
+  for(const k of ['balls','frames','jumps'])if(Number.isInteger(d.auto[k])&&d.auto[k]>=0&&d.auto[k]<=s.n)safe.auto[k]=d.auto[k];
+  if(valid(d.auto.set))safe.auto.set=d.auto.set;
+ }
  safe.confirmed=false;
  if(d.contact!=null){
   if(!isAttack(idx)||!valid(d.contact.f)||d.contact.f!==safe.marks[4])bad();
@@ -184,7 +189,7 @@ function restoreRecord(r){
   stop();expire();
   if(clear){
    vault.forget();
-   for(const a of clips)if(a.file)URL.revokeObjectURL(a.v.src);
+   for(const a of clips)if(a.file){a.v.remove?.();URL.revokeObjectURL(a.v.src)}
    clips=[0,1,2,3,4].map(blank);tab(2);zoom=false;refresh();
   }
   notice('이 앱에서 로그아웃했습니다.')

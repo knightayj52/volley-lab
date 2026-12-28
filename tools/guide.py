@@ -6,13 +6,13 @@ import subprocess,sys
 W,H,FPS=1000,740,20
 ink='#10121c';panel='#202430';border='#3b4050';white='#fbf8fa';dim='#bdc4d6';rose='#ff93b1';wine='#a32c55';mint='#6fefce';sky='#81d4ff';gold='#ffce69'
 script=[
-('영상 열기','Google 로그인 후 Drive에서 열기를 누르세요.','휴대폰에 있는 영상은 기기 영상으로 여세요.'),
-('선수 선택','선수 선택을 누르고 공격자의 몸통을 찍으세요.','관절 분석 시작 후 점선 부위를 확인하세요.'),
-('스파이크 6단계','동작 시점 추천을 눌러 후보를 확인하세요.','한 프레임씩 옮기고 ＋로 시점을 고치세요.'),
-('공과 타점','공 중심을 찍고 10프레임씩 추적하세요.','타격 장면에서 손과 공이 닿은 곳을 찍으세요.'),
-('회전과 암스윙','골반과 어깨의 속도 정점을 비교하세요.','정점을 누르면 해당 장면으로 이동합니다.'),
-('토스와 도약','세터 손에서 공이 떨어질 때 릴리스를 지정하세요.','공 정점과 도약의 시차를 확인하세요.'),
-('저장과 성장 기록','원본 업로드와 분석 저장은 따로 선택하세요.','대시보드에서 A와 B에 열어 비교하세요.')]
+('영상 열기','자동 분석에서 기기 영상을 여세요.','로그인하면 Drive에서도 열 수 있어요.'),
+('선수 선택','한 명이면 바로 분석합니다.','여러 명이면 내 번호만 누르세요.'),
+('자동 추적','관절과 공을 프레임마다 찾습니다.','분석이 끝날 때까지 창을 열어 두세요.'),
+('결과 보기','결과에서 도약과 타격 후보를 누르세요.','공이 안 보이면 손목 최고점을 참고합니다.'),
+('타이밍 비교','공 정점과 도약의 시차를 확인하세요.','골반과 어깨의 움직임도 비교해 보세요.'),
+('전문가 모드','직접 수정하려면 전문가 모드를 여세요.','프레임을 옮겨 ＋로 시점을 조정하세요.'),
+('저장과 기록','로그인 후 분석 저장을 눌러 기록을 남기세요.','내 영상 · 성장 대시보드에서 다시 여세요.')]
 def limit(v):return min(1,max(0,v))
 def ease(v):
  v=limit(v);return v*v*(3-2*v)
@@ -82,44 +82,59 @@ def frame(scene,t):
  name,a,b=script[scene];late=t>=5
  label(44,50,'VOLLEY   /   LAB',25,rose,False);label(335,50,name,32,white,False)
  label(899,50,'0'+str(scene+1)+'  /  07',25,dim)
- label(500,128,b if late else a,38 if scene!=5 else 36)
+ label(500,128,b if late else a,min(38,int(915/len(b if late else a))))
  rect(34,185,932,394,panel,border,24)
  if scene==0:
   rect(78,233,844,275,ink,border)
-  label(120,291,'VOLLEY LAB',32,rose,False)
-  button(595,255,285,'Google 로그인' if t<2 else '로그인됨',t<2)
+  button(114,266,224,'자동 분석',True)
+  button(354,266,245,'전문가 모드')
   label(122,423,'배구 자세 분석',34,white,False)
-  button(417,389,187,'＋ 기기 영상',late,26);button(625,389,255,'Drive에서 열기',2<=t<5,26)
-  cursor(t,[(0,380,530),(1.8,752,298),(3.7,761,426),(6.7,518,428)])
+  button(417,389,187,'＋ 기기 영상',not late,26);button(625,389,255,'Drive에서 열기',late,26)
+  cursor(t,[(0,218,308),(2.3,508,428),(7,761,426)])
  elif scene==1:
-  court();x=447;athlete(x,451,2,t>6.5)
-  button(70,251,212,'선수 선택',t<4)
-  button(610,440,300,'관절 분석 시작',late)
-  if 3<t<6.5:disk(450,403,32,None,mint,4)
-  if t>6.5:label(770,274,'점선 · 가림 추정',26,gold)
-  cursor(t,[(0,117,482),(1.3,196,286),(3.7,452,403),(6.4,756,476)])
+  court()
+  if not late:
+   athlete(440,455,1+ease(t/4),t>1)
+   label(230,283,'1명 감지',32,mint)
+   path([(365,311+t*41),(535,311+t*41)],mint,3)
+  else:
+   for i,x in enumerate([223,461,787]):
+    athlete(x,437,i,t>7.2 and i==1)
+    disk(x,391,29,wine,white,3);label(x,391,str(i+1),28)
+    button(x-66,490,132,str(i+1)+'번',i==1 and t>7.2)
+   cursor(t,[(5,85,461),(7.2,468,532)])
  elif scene==2:
-  court();u=ease(t/6)*5 if t<6 else 5-ease((t-6)/1.3)
-  x=157+u*51;y=[463,488,444,398,397,484];j=min(4,int(u))
+  court();u=ease(t/9)*5
+  x=163+u*51;y=[463,488,444,405,415,465];j=min(4,int(u))
   hand=athlete(x,mix(y[j],y[j+1],u-j),u)
-  ball(hand[0]+13,hand[1]-16,19,t) if 3.93<=u<=4.08 else None
-  button(550,209,353,'동작 시점 추천',t<2)
-  for i,s in enumerate(['도움닫기','발 디딤','도약','팔 당기기','타격','착지']):
-   xx=548+195*(i%2);yy=301+84*(i//2);button(xx,yy,181,s+' ＋',round(u)==i,24)
-  button(78,503,167,'‹  1 프레임',late,23)
-  cursor(t,[(0,850,500),(1,771,240),(6.25,155,539),(8,704,498)])
+  label(714,255,'선수와 공 추적 중',31,mint)
+  rect(548,294,319,12,ink);rect(548,294,max(10,319*limit(t/9.4)),12,mint)
+  def loc(q):return (108+q*74,296-20*q+1.5*q*q) if q<=4 else (404+(q-4)*340,240+(q-4)*213)
+  for i in range(int(u*8)):disk(*loc(i/8),4,gold)
+  ball(*loc(u),19,t)
  elif scene==3:
-  court();u=ease((t-2)/2.5) if not late else 0
-  hand=athlete(405,425,4);x,y=hand[0]+14,hand[1]-17
-  for j in range(1,int(10*u)+1):disk(x+34*j,y+j*10+j*j*.65,5,sky)
-  ball(x+340*u,y+165*u,23,t)
-  if t>5.5:
-   rect(77,225,287,215,ink,border);ball(223,304,58,.3);disk(181,349,11,mint,white,3);label(220,400,'접촉점 확대',25,mint)
-   path([(361,306),hand],mint,2)
-  button(57,477,270,'공 중심 찍기' if not late else '접촉점 찍기',True)
-  if not late:button(568,477,360,'공만 10프레임 추적',t>=2)
-  cursor(t,[(0,288,477),(.65,193,506),(1.6,x,y),(2.6,769,514),(5.7,197,520),(7.4,*hand)])
+  court()
+  hand=athlete(272,426,4 if t>3.1 else 2)
+  if 3.1<t<5:ball(hand[0]+15,hand[1]-18,20,t)
+  rect(464,208,465,334,ink,border)
+  label(692,262,'점프 분석 결과',31,rose)
+  label(692,331,'체공시간   0.54초   ·   예시',26)
+  button(485,372,170,'도약',t<3.1,25);button(669,372,232,'타격 후보',t>=3.1,25)
+  label(696,489,'손목 최고점 기준' if late else '장면으로 이동',26,mint)
+  cursor(t,[(0,512,481),(1.2,559,410),(3.1,765,410)])
+ elif scene==4 and not late:
+  def pos(u):return (116+755*u,259+620*(u-.57)**2)
+  path([pos(i/100) for i in range(101)],'#484e61',5)
+  u=ease(t/4)
+  if u>0:path([pos(i/100) for i in range(int(100*u)+1)],gold,5)
+  for i,(at,s,col) in enumerate([(0,'릴리스',rose),(.45,'도약',sky),(.57,'공 정점',gold),(1,'타격 후보',mint)]):
+   x,y=pos(at)
+   if u>=at:
+    path([(x,y),(x,474)],col,3);disk(x,y,9,col);label(x,492 if i!=2 else 451,s,26,col)
+  ball(*pos(u),21,t)
+  label(500,544,'예시   /   공 정점보다 80 ms 먼저 도약',26,sky)
  elif scene==4:
+  t=(t-5)*2
   times=[.24,.44,.64,.86];colors=[sky,rose,gold,mint]
   for j in range(4):
    xx=72+j*218;label(xx+91,242,['골반','어깨','팔꿈치','손목'][j],31,colors[j])
@@ -133,26 +148,21 @@ def frame(scene,t):
   label(500,549,'예시 수치  ·  타격 순간을 0 ms로 표시',24,dim)
   cursor(t,[(0,650,450),(3.8,295,353),(5.4,454,353),(7.5,786,353)])
  elif scene==5:
-  def pos(u):return (116+755*u,259+620*(u-.57)**2)
-  path([pos(i/100) for i in range(101)],'#484f60',5)
-  u=ease((t-1)/5)
-  if u>0:path([pos(i/100) for i in range(int(100*u)+1)],gold,5)
-  for i,(at,s,col) in enumerate([(0,'릴리스',rose),(.45,'도약',sky),(.57,'공 정점',gold),(1,'타격',mint)]):
-   x,y=pos(at)
-   if u>=at:
-    path([(x,y),(x,474)],col,3);disk(x,y,9,col);label(x,492 if i!=2 else 451,s,26,col)
-  ball(*pos(u),21,t)
-  if not late:button(70,238,240,'릴리스 지정',True);cursor(t,[(0,600,387),(1.1,191,277)])
-  else:label(500,544,'예시   /   공 정점보다 80 ms 먼저 도약',26,sky)
+  court();athlete(289,428,3.8+.2*ease((t-5)/.7))
+  button(551,205,363,'전문가 모드',t>=2)
+  for i,s in enumerate(['도움닫기','발 디딤','도약','팔 당기기','타격','착지']):
+   xx=548+195*(i%2);yy=301+84*(i//2);button(xx,yy,181,s+' ＋',i==4 and t>=7.8,24)
+  button(80,490,167,'1 프레임 ›',late,23)
+  cursor(t,[(0,333,430),(2,711,242),(5.5,174,520),(7.8,689,501)])
  else:
   label(81,243,'MY DRIVE',27,rose,False)
   if not late:
-   button(84,301,387,'원본 영상 업로드',t<2.5);button(519,301,382,'분석 저장',t>=2.5)
-   for j,st in enumerate(['기기 영상 보관','측정값과 좌표 보관']):
+   button(84,301,387,'원본 영상 업로드',False);button(519,301,382,'분석 저장',t>=2.5)
+   for j,st in enumerate(['원본 보관은 선택','측정값과 좌표 보관']):
     rect(90+436*j,419,365,10,'#434856')
-    rect(90+436*j,419,max(10,365*ease((t-1.1-j*2)/1.4)),10,mint)
+    rect(90+436*j,419,max(10,365*j*ease((t-1.1-j*2)/1.4)),10,mint)
     label(273+436*j,478,st,28,dim)
-   cursor(t,[(0,213,521),(1.1,263,341),(3.1,716,341)])
+   cursor(t,[(0,213,521),(1.1,481,391),(3.1,716,341)])
   else:
    button(451,209,456,'내 영상 · 성장 대시보드',True,27)
    for i in range(2):

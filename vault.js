@@ -183,7 +183,7 @@ function createVault({api,who,notice,action,available}){
   if(owner&&owner!==sub){
    if(clips.some(a=>a.file)){
     if(busy||!confirm('계정이 바뀌었습니다. 이전 계정의 영상과 저장하지 않은 편집을 닫고 전환할까요?'))return false;
-    for(const a of clips)if(a.file)URL.revokeObjectURL(a.v.src);
+    for(const a of clips)if(a.file){a.v.remove?.();URL.revokeObjectURL(a.v.src)}
     clips=[0,1,2,3,4].map(blank);tab(2);
    }
    forget();
@@ -216,9 +216,10 @@ function createVault({api,who,notice,action,available}){
   if(!movie&&!clips[slot].file)throw Error('원본 연결이 없습니다. 해당 분석 탭에 같은 영상을 먼저 여세요.');
   if(!movie&&pending(clips[slot]))throw Error('먼저 저장을 완료하세요.');
   if(!movie&&!confirm('현재 영상의 좌표를 이 기록으로 교체할까요?'))return;
+  if(!isAttack(slot))window.quickAnalyze?.expert();
   tab(slot);
   if(movie){
-   const next=await openVideo(file);
+   const next=await openVideo(file,!!record);
    if(!next||session!==who())return note('영상 열기를 중단했습니다.');
    bind(next,movie);
   }
