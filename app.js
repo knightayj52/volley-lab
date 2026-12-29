@@ -154,16 +154,19 @@ function cleanOverlay(a,pt,X,W,overview,stage,full){
   tag(lock,'위치 추정',green);
  }
  if(overview){
-  if(p[1]){
+  if(p[1]&&a.data.auto?.descent==null){
    const u=pt(p[1]),x=clamp(u.x-59,X+8,X+W-128),y=clamp(u.y-86,8,C.height-48);
    ctx.fillStyle='#982443';ctx.fillRect(x,y,118,40);text(ctx,'공격자',x+22,y+28,white,23);
    line(ctx,{x:x+59,y:y+40},{x:u.x,y:u.y-14},pink,2);
   }
  }else{
   const arm=stage===3||stage===4,leg=[0,1,2,5].includes(stage);
-  const visible=i=>arm?i<=3||i===k||i===k-2:leg?i<=3||i>=8:true;
+  // Do not highlight a low wrist as the striking hand on an unverified turn.
+  const bend=a.data.auto.bend;
+  const ambiguous=bend!=null&&hit==null&&Math.abs(f-bend)<=a.data.fps*.12;
+  const visible=i=>ambiguous&&i>=4&&i<=7?false:arm?i<=3||i===k||i===k-2:leg?i<=3||i>=8:true;
   if(!arm)trace(hip,'#65e1d2',Math.max(0,f-lead),3);
-  if(!leg)trace(t=>t[k],pink,Math.max(0,f-Math.ceil(.15*a.data.fps)),2);
+  if(!leg&&!ambiguous)trace(t=>t[k],pink,Math.max(0,f-Math.ceil(.15*a.data.fps)),2);
   for(const [i,j] of edges){
    if(!visible(i)||!visible(j))continue;
    const u=p[i],v=p[j];if(!u||!v)continue;
@@ -190,10 +193,10 @@ function cleanOverlay(a,pt,X,W,overview,stage,full){
    dot(ctx,pt(rear),7,pink);
   }
  }
- ballTrail(a,pt,hit,full);
+ ballTrail(a,pt,hit??a.data.auto.bend,full);
  if(p[0]){
   const q=pt(p[0]);ctx.strokeStyle=yellow;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,overview?12:20,0,Math.PI*2);ctx.stroke();
-  if(f===hit&&!overview)tag(p[0],'타격 추정',yellow);
+  if(hit!=null&&f===hit&&!overview)tag(p[0],'타격 추정',yellow);
  }
  ctx.shadowBlur=0;
 }
@@ -201,7 +204,7 @@ function view(a,X,W,film=false,stage=null,wide=false,source=a.v){
 const hit=a.data.auto?.proxy?.hit??M(a)[4];
 const full=!!(hit!=null&&a.data.auto&&isAttack(a.i)&&!cmp()&&(wide||!film&&window.quickAnalyze?.simple()&&!playing&&a.f===hit));
 const following=hit!=null&&a.f>hit&&P(a,a.f)[0]&&a.data.auto&&isAttack(a.i)&&!cmp()&&(film||window.quickAnalyze?.simple());
-const fit=(full&&(wide||!zoom)||following&&zoom)?flightView(a,hit,W):null;
+const fit=a.replayCrop||((full&&(wide||!zoom)||following&&zoom)?flightView(a,hit,W):null);
 let p=P(a,a.f),v=a.v,h=fit||cameraCenter(a),z=fit?fit.z:h?reviewScale(a,W,film):1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
 if(!fit&&h&&zoom&&a.data.auto&&isAttack(a.i)&&!cmp()&&k>C.height)dy=clamp(dy+C.height*.058,C.height-k,0);
 let pt=q=>q&&({x:q.x*scale+dx+X,y:q.y*scale+dy});a.unmap=(x,y)=>({x:(x-X-dx)/scale,y:(y-dy)/scale});
@@ -212,7 +215,9 @@ if(isAttack(a.i)&&a.data.auto&&(film||window.quickAnalyze?.simple())&&!cmp()&&re
   const frames=window.quickAnalyze?.frames(a);
   if(frames)stage=frames.findLastIndex(f=>f!=null&&f<=a.f);
  }
- cleanOverlay(a,pt,X,W,film&&!zoom,stage,full);
+ const bend=a.data.auto.bend;
+ const showTurn=bend!=null&&hit==null&&a.f===bend&&(film?wide:!playing);
+ cleanOverlay(a,pt,X,W,film&&!zoom,stage,full||showTurn);
  ctx.restore();return;
 }
 let o=isAttack(a.i)?{}:flight(a),b=o.b;

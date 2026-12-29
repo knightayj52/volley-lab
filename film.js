@@ -13,6 +13,12 @@
  dialog.onclose=release;
  share.onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')state.textContent='공유가 제한되어 있습니다. MP4 다운로드를 이용하세요.'}};
  $('openToss').onclick=()=>{if(!busy){quickAnalyze.expert();tab(0)}};
+ $('filmFocus').onclick=()=>{
+  if(busy||!s.n||cmp())return;
+  stop();
+  Replay.pick(s,Replay.selected(s)==null?s.f:null);
+  window.filmUI();
+ };
  window.filmUI=()=>{
   const single=!cmp()&&!!s.n,has=single&&(M(s).some(Number.isInteger)||Object.keys(s.data.points).length>0);
   document.body.classList.toggle('hasTrace',!!has);
@@ -38,7 +44,15 @@
   $('movieTools').hidden=!has;
   $('openToss').hidden=!quickAnalyze.simple();
   $('tossHelp').hidden=idx!==0&&idx!==1;
-  $('filmHint').textContent='일반 재생 → 0.25배속과 정지 해설 · 무음 · 12초 초과 영상은 주요 구간만 저장합니다.';
+  const choose=has&&isAttack(s.i),pin=choose?Replay.selected(s):null;
+  $('filmFocus').hidden=!choose;
+  $('filmFocus').textContent=pin==null?'현재 장면을 해설 중심으로 선택':'선택 해제 · 자동으로 돌아가기';
+  const missing=choose&&M(s)[4]==null&&s.data.auto?.proxy?.hit==null;
+  const desc=pin!=null?'직접 선택한 '+sec(s,pin).toFixed(2)+'초 전후를 느리게 보여드려요.':
+   missing&&s.v.duration<=12?'타격 미확인 · 영상 전체를 0.25배속으로 다시 보여드려요.':
+   missing?'타격 미확인 · 주요 구간을 느리게 보여드려요. 원하는 장면에서 아래 버튼으로 바꿀 수 있어요.':
+   '일반 재생 → 0.25배속과 정지 해설 · 12초 초과 영상은 주요 구간만 저장합니다.';
+  $('filmHint').textContent=desc+' (무음)';
  };
  // One silent AVC track. Each sample carries its own duration so annotated
  // stills do not require duplicating the same high-resolution bitmap.
@@ -98,18 +112,23 @@
   return rows;
  }
  function plan(a){
-  const attack=isAttack(a.i),review=attack?attackReview(a):null;
-  const rows=review?.rows||(!attack?tossRows(a):spike.map(([name,,tip],i)=>({name,tip,f:M(a)[i],detail:'장면별 연습 포인트',basis:'지정 시점'})));
+  const attack=isAttack(a.i),pin=attack?Replay.selected(a):null;
+  const partial=attack&&(pin!=null||M(a)[4]==null&&a.data.auto?.proxy?.hit==null);
+  const focus=partial?Replay.focus(a):null;
+  const review=attack&&!partial?attackReview(a):null;
+  const rows=partial?Replay.describe(a,focus):review?.rows||(!attack?tossRows(a):spike.map(([name,,tip],i)=>({name,tip,f:M(a)[i],detail:'장면별 연습 포인트',basis:'지정 시점'})));
   if(review&&review.frames[3]==null&&review.frames[4]!=null&&rows[3].f!=null){
    rows[3]={...rows[3],f:Math.floor((rows[3].f+review.frames[4])/2),basis:'확인 구간 중간 프레임 · 팔 당기기 시점 미확인'};
   }
   const t=f=>sec(a,f),anchors=rows.filter(q=>q.f!=null).sort((x,y)=>x.f-y.f);
   const all=Object.keys(a.data.points).map(Number).sort((x,y)=>x-y);
-  const center=review?.frames[4]??M(a)[attack?4:2]??anchors[0]?.f??all[0]??a.f;
+  const center=focus?.f??review?.frames[4]??M(a)[attack?4:2]??anchors[0]?.f??all[0]??a.f;
   const start=Math.max(0,Math.min(t(center)-1.6,t(anchors[0]?.f??center)-.35));
   const tail=review&&review.frames[4]!=null?Precision.pathOf(a).filter(p=>p.f>=center&&t(p.f)<=t(center)+3).at(-1)?.f:null;
   const end=Math.min(a.v.duration,Math.max(t(center)+1,t(anchors.at(-1)?.f??center)+.5,tail!=null?t(tail)+.18:0));
-  const left=Math.max(start,t(center)-5),right=Math.min(end,t(center)+5);
+  const entire=partial&&pin==null&&a.v.duration<=12;
+  const left=entire?0:partial&&pin==null?Math.max(0,Math.min(t(center)-4,a.v.duration-8)):Math.max(start,t(center)-5);
+  const right=entire?a.v.duration:partial&&pin==null?Math.min(a.v.duration,left+8):Math.min(end,t(center)+5);
   const sequence=[];
   function segment(lo,hi,slow){
    const first=frame(a,lo),last=frame(a,hi);
@@ -129,13 +148,30 @@
    const t0=t(f);
    segment(Math.max(left,t0-.66),Math.min(right,Math.max(t0+.55,tail!=null?t(tail)+.15:0)),false);
   }
-  sequence.push({f:review?review.rows[lesson(a,review).focus].f:center,ms:review?5500:3400,summary:true});
+  if(!focus?.unknown)sequence.push({f:review?review.rows[lesson(a,review).focus].f:center,ms:review?5500:3400,summary:true,row:partial?anchors.at(-1):null});
   if(sequence.length>4000)throw Error('long');
   const spanText=(i,j)=>span(a,i,j)?span(a,i,j).toFixed(2)+'초':'—';
   const o=attack?null:flight(a);
-  const metrics=review?.intervals.slice(-3)??(attack?[['전체 체공',spanText(2,5)],['도약 → 타격',spanText(2,4)],['타격 → 착지',spanText(4,5)]]:
+  const balls=partial?Precision.pathOf(a):[];
+  const metrics=partial?[['원본 구간',(right-left).toFixed(2)+'초'],['공 경로',balls.length?balls.length+'장':'미확인'],[pin!=null?'선택 장면':'타격 접촉',pin!=null?t(pin).toFixed(2)+'초':'미확인']]:review?.intervals.slice(-3)??(attack?[['전체 체공',spanText(2,5)],['도약 → 타격',spanText(2,4)],['타격 → 착지',spanText(4,5)]]:
    [['정확도',o.score||'—'],['비행시간',o.T?o.T.toFixed(2)+'초':'—'],['목표 이탈',o.delta||'—']]);
-  return {sequence,metrics,attack,review,o,anchors,lesson:review&&lesson(a,review)};
+  // Stable crop keeps the ball, net and feet in view through a pose dropout.
+  let crop;
+  if(partial&&a.data.auto){
+   const pts=balls.slice();
+   for(let f=frame(a,left);f<=frame(a,right);f++){
+    const p=P(a,f);
+    for(const j of [1,6,7,12,13])if(p[j])pts.push(p[j]);
+   }
+   const w=a.v.videoWidth,h=a.v.videoHeight;
+   const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);
+   const l=Math.min(...xs),r=Math.max(...xs),u=Math.min(...ys),d=Math.max(...ys);
+   if(pts.length){
+    const scale=Math.min(.86*960/Math.max(1,r-l),.83*900/Math.max(1,d-u));
+    crop={x:(l+r)/2,y:(u+d)/2,z:clamp(scale/Math.min(960/w,900/h),1,2.45)};
+   }
+  }
+  return {sequence,metrics,attack,review,o,anchors,focus,crop,lesson:review&&lesson(a,review)};
  }
  function paint(c,a,book,item,ratio,source){
   const accent='#ff97b4',ice='#78e4d1',muted='#bebfce',white='#fffafc';
@@ -159,15 +195,37 @@
   rect(0,0,width,height,'#0e0f16');rect(26,26,6,33,accent);
   label(attack?'스파이크 분석':'토스 분석',48,55,30);
   label('VOLLEY LAB   /   '+document.querySelector('.ver').textContent,460,53,20,accent,800,232);
-  const h=review?630:504,bottom=80+h;
+  const h=review||book.crop?630:504,bottom=80+h;
   zoom=!!(attack&&(slow||summary)&&cameraCenter(a));
+  if(book.focus){
+   a.replayCrop=book.crop;
+   zoom=!!(slow||summary)&&!!book.crop;
+  }
   if(C.width!==960||C.height!==h/7*10){C.width=960;C.height=h/7*10;}
   ctx.fillStyle='#06070a';ctx.fillRect(0,0,C.width,C.height);
-  view(a,0,960,true,review?(summary?book.lesson.focus:row?review.rows.findIndex(q=>q.name===row.name):-1):null,item.wide,source);
+  view(a,0,960,true,review?(summary?book.lesson.focus:row?review.rows.findIndex(q=>q.name===row.name):-1):null,item.wide||!!(book.focus&&(hold||summary)),source);
   c.drawImage(C,24,80,672,h);
   rect(24,bottom,672,5,'#392431');rect(24,bottom,672*ratio,5,accent);
   label(fmt(sec(a,f))+'   /   F'+(f+1),28,bottom+37,22,muted);
   label(summary?'분석 요약':hold?'정지 해설':slow?'0.25×   느린 화면':'1×   전체 흐름',510,bottom+37,22,accent,700,180);
+  if(book.focus){
+   const after=row&&sec(a,f)-sec(a,row.f)>.16&&row===book.anchors.at(-1);
+   const y=bottom+88;
+   const title=after?'이후 동작':row?row.name:slow?'느린 화면으로 다시 보기':'전체 동작';
+   label(title,32,y,31,white);
+   if(row&&!after)label('원본 '+sec(a,row.f).toFixed(2)+'초',465,y,24,ice,650,220);
+   const note=after?'발이 바닥에 닿는 순간부터 몸의 균형을 되찾는 과정까지 확인하세요.':
+    row?row.detail+' '+row.tip:a.data.auto?.bend!=null?'노란 선은 내려오는 공, 분홍 선은 방향이 바뀐 뒤의 경로예요. 끊긴 부분은 추적하지 못했어요.':
+    '타격 시점을 확정하지 못했어요. 화면에서 손과 공이 가까워지는 순간을 확인해 보세요.';
+   wrap(note,y+48,26,muted,4);
+   metrics.forEach(([k,v],i)=>{
+    const x=24+226*i;rect(x,977,218,98,'#21212e');
+    label(k,x+13,1010,20,muted,600,192);label(v,x+13,1054,28,ice,700,192);
+   });
+   label('점선은 추정 위치입니다. 공 방향 변화와 실제 손 접촉은 다를 수 있어요.',28,1122,20,muted);
+   label('단일 카메라 기반 추정치   /   시간은 원본 기준',28,1166,22,accent);
+   return;
+  }
   if(review){
    if(item.wide){
     label('공의 궤적  /  타격 전후',36,795,29,accent);

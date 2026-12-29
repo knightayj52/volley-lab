@@ -38,7 +38,10 @@ const Rally=(()=>{
   const queue=[],frames=[],lag=Math.max(2,Math.min(6,Math.round(fps*.14)));
   const sizes=[.19,.27,.36,.48].map(v=>Math.round(v*r*k)).filter((v,i,arr)=>v>=3&&arr.indexOf(v)===i);
   function push(f,pix){
-   if(queue.length&&f!==queue.at(-1).f+1)queue.length=0;
+   // The player scan walks forward from the selection and then backward.
+   // Both directions provide temporal contrast. Never mix two runs.
+   const last=queue.at(-1)?.f;
+   if(queue.length&&(Math.abs(f-last)!==1||queue.length>1&&last-queue.at(-2).f!==f-last))queue.length=0;
    queue.push({f,pix});if(queue.length<=2*lag)return;
    const a=queue.shift().pix,b=queue.at(-1).pix,{f:n,pix:p}=queue[lag-1];
    for(let y=0,m=0;y<h;y++){
@@ -67,10 +70,15 @@ const Rally=(()=>{
    for(const q of list.sort((a,b)=>b.contrast-a.contrast)){
     if(kept.some(u=>gap(q,u)<Math.max(q.rad,u.rad)))continue;
     const prob=score(p,D,w,q.x,q.y,q.rad);
-    kept.push({...q,prob});
+    let gold=0;
+    for(let j=-q.rad;j<=q.rad;j+=2)for(let i=-q.rad;i<=q.rad;i+=2){
+     const m=(q.y+j)*w+q.x+i,t=m*4;
+     if(D[m]>.23&&p[t]>112&&p[t+1]>85&&p[t]-p[t+2]>35&&p[t+1]-p[t+2]>19)gold++;
+    }
+    kept.push({...q,prob,gold:gold/(q.rad+1)**2});
     if(kept.length===65)break;
    }
-   frames[n]=kept.map(q=>({x:q.x/k,y:q.y/k,r:q.rad/k,prob:q.prob,contrast:q.contrast}));
+   frames[n]=kept.map(q=>({x:q.x/k,y:q.y/k,r:q.rad/k,prob:q.prob,contrast:q.contrast,gold:q.gold}));
   }
   return {push,frames};
  }
