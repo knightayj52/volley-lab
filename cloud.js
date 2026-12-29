@@ -36,7 +36,11 @@ function restoreRecord(r){
     safe.track[f]=point(p);if(p.rear)safe.track[f].rear=point(p.rear);
    }
   }
-  for(const key of ['turn','lift'])if(d.auto[key]===true)safe.auto[key]=true;
+  if(Number.isFinite(d.auto.scale)&&d.auto.scale>0&&d.auto.scale<Math.max(s.v.videoHeight,s.v.videoWidth))safe.auto.scale=d.auto.scale;
+  const band=d.auto.kneeBand;
+  if(Array.isArray(band)&&band.length===2&&band.every(n=>Number.isInteger(n)&&n>=0&&n<=180)&&band[0]<=band[1])safe.auto.kneeBand=band.slice();
+  if(valid(d.auto.isolated))safe.auto.isolated=d.auto.isolated;
+  for(const key of ['turn','lift','soles','pinned'])if(d.auto[key]===true)safe.auto[key]=true;
   if(d.zones){
    safe.zones={};
    for(const [f,q] of Object.entries(d.zones)){

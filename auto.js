@@ -52,8 +52,9 @@ window.quickAnalyze=(()=>{
   if(a.issue)line(a.detail);
   if(!meta){if(!a.issue)line('기존 기록은 그대로 유지됩니다. 상세 리포트나 전문가 모드에서 확인하세요.');return}
   const evidence=tag('details','','evidence'),more=(str)=>evidence.append(tag('small',str));evidence.append(tag('summary','측정값 · 자세 감지 '+meta.frames+' / '+a.n+' 프레임'));
-  more('감지 수는 같은 선수임을 확인한 비율이 아닙니다. 겹칠 때 점선 상자는 위치만 추정한 구간입니다.');
+  more('감지 수는 같은 선수임을 확인한 비율이 아닙니다. 점선 상자는 몸통 추정 위치이며 안쪽 점선 관절은 겹침을 보정한 추정치입니다.');
   more('자세 감지 '+meta.frames+' / '+a.n+' 프레임'+(meta.filled?' · 보간 '+meta.filled+'프레임':'')+' · 공 후보 '+meta.balls+' 프레임'+(meta.jumps>1?' · 점프 '+meta.jumps+'회 중 대표 장면':'') ,'small');
+  if(meta.isolated)more('겹친 선수 분리 · '+meta.isolated+'프레임에서 여러 확대 결과가 일치한 관절을 점선으로 표시했습니다.');
   if(a.data.track)more('유니폼으로 재확인한 자세 '+(meta.recovered||0)+'프레임 · 민트색은 옷 위치, 점선은 가림 추정입니다.','small');
   const hit=M(a)[4],m=spikeReview.metrics(a),c=Lab.chain(a),t=Lab.timing(a),r=strike(a);
   const grid=tag('div','','stats'),links=tag('div','','tools');
@@ -71,9 +72,9 @@ window.quickAnalyze=(()=>{
   const summary=tag('div','','signals');
   const zones=Object.keys(a.data.zones||{}).length;
   const signals=[
-   ['선수',zones?'위치만 '+zones+'장':meta.frames<a.n*.8?'일부 놓침':meta.filled?'일부 보간':'자세 감지',!zones&&!meta.filled&&meta.frames>=a.n*.8],
+   ['선수',zones?'가림 '+zones+'장':meta.frames<a.n*.8?'일부 놓침':meta.filled?'일부 보간':'자세 감지',!zones&&!meta.filled&&meta.frames>=a.n*.8],
    ['공',meta.balls?'경로 '+meta.balls+'장':'경로 미확인',!!meta.balls],
-   ['도약',alt?.shoe?'신발 추정':alt?'머리 추정':meta.lift?'발목·골반':review?'양발 추정':'미확인',!!review&&!meta.lift&&(!alt||alt.shoe)],
+   ['도약',alt?.shoe||meta.soles?'신발 추정':alt?'머리 추정':meta.lift?'발목·골반':review?'양발 추정':'미확인',!!review&&!meta.lift&&(!alt||alt.shoe)],
    ['타격',meta.turn||alt?.hit!=null?'방향 변화':meta.near?'손목 근접':hit!=null?'손목 추정':'미확인',meta.near]
   ];
   for(const [name,note,good] of signals)summary.append(tag('span',name+' · '+note,good?'solid':'limited'));
@@ -129,7 +130,8 @@ window.quickAnalyze=(()=>{
     panel.append(arc);
    }
    panel.append(tag('small',alt?.shoe?'단일 카메라 추정 · 신발 기준 체공 약 '+(sec(a,alt.land)-sec(a,alt.take)).toFixed(2)+'초':alt?'단일 카메라 추정 · 발이 가려져 머리 높이를 기준으로 삼았어요.':'단일 카메라 추정치 · 점선은 가려진 관절입니다.'));
-   if(meta.lift)panel.append(tag('small','발목과 골반을 함께 본 추정치입니다. 슬로모션 영상의 시간은 실제 경기 시간과 다릅니다.'));
+   if(meta.soles)panel.append(tag('small','신발 아래쪽과 바닥의 간격으로 도약과 착지를 추정했어요. 시간은 영상 재생 기준입니다.'));
+   else if(meta.lift)panel.append(tag('small','발목과 골반을 함께 본 추정치입니다. 슬로모션 영상의 시간은 실제 경기 시간과 다릅니다.'));
    if(!alt&&!meta.turn&&!meta.near&&hit!=null)line('공 접촉 미확인 · 손목 최고점 기준입니다.','small');
    line('내 동작 분석 · '+review.frames.filter(Number.isInteger).length+'개 시점 추정'+(review.frames[3]==null&&review.frames[4]!=null?' · 팔 당기기는 구간 표시':''),'h3');
    line('단계를 누르면 장면이 멈춥니다. 점선은 가림 추정입니다.','small');
@@ -253,7 +255,11 @@ window.quickAnalyze=(()=>{
     const l=x-side/2,t=y-side/2;
     tileCtx.fillStyle='#333';tileCtx.fillRect(0,0,352,352);
     tileCtx.drawImage(v,l,t,side,side,0,0,352,352);
-    if(trim)tileCtx.fillRect(0,326,352,26);
+    if(trim&&typeof trim==='object'){
+     const b=352*trim.half/side;
+     if(trim.top)tileCtx.fillRect(0,0,352,176-352*trim.top/side);
+     tileCtx.fillRect(0,0,176-b,352);tileCtx.fillRect(176+b,0,176-b,352);
+    }else if(trim)tileCtx.fillRect(0,326,352,26);
     return candidates(model.detect(tile),side,side).map(p=>{
      p.x+=l;p.y+=t;
      for(const [id,q] of Object.entries(p.points)){
@@ -400,6 +406,14 @@ window.quickAnalyze=(()=>{
     await Continuity.polish(draft,meta,target,background,small,async f=>{check();await scanAt(f);check()});
    }
    if(identity&&!draft.data.track)Rally.protect(draft,meta,identity.spots,chosen.radius);
+   if(!toss&&target){
+    meta.scale=target.radius;
+    Precision.append(draft,meta,balls.patches,target.radius);
+    if(meta.lift||draft.data.zones){
+     status('도약과 착지 다시 확인 중','신발과 바닥의 경계, 가려진 관절을 비교합니다.');
+     await Precision.refine(draft,meta,identity?.spots,target.radius,crop,async f=>{check();await scanAt(f);check()},background,small);
+    }
+   }
    const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.proxy?.peak??M(draft)[2]??meta.set??at;
    await scanAt(resultFrame);check();
    checkpoint();a.data=draft.data;a.data.auto=meta;

@@ -314,3 +314,9 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 .signals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0 18px}
 .signals span{font-size:clamp(12px,1.5vw,14px);font-weight:600;background:#1b1b27;border:1px solid #383746;border-radius:10px;padding:9px;word-break:keep-all}
 .signals .solid{color:#86e7d5}.signals .limited{color:#ffd893}
+#ballFix{padding:.65rem .8rem;background:#1d1a23;border-top:1px solid #45303f}
+#ballFix small{flex:1 1 12rem;color:#d0c7cf;line-height:1.5}
+#pinBall{background:#412032;color:#ffcbda;border-color:#98435f}
+#pinBall[aria-pressed=true]{background:#a02c53;color:white}
+#screen.pinning{cursor:crosshair;outline:2px solid #ffd06a;outline-offset:-2px}
+#pinDialog progress{display:block;width:100%;accent-color:#fa749e;margin:18px 0}

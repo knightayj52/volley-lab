@@ -36,7 +36,7 @@ async function analyze(browser){
    const active=Object.entries(s.data.points).filter(([,p])=>p[0]).map(([f])=>+f);
    return {fps:s.data.fps,events:[2,4,5].map(i=>sec(s,r.frames[i])),frames:r.frames,
     ballFrames:active.length,firstBall:sec(s,active[0]),lastBall:sec(s,active.at(-1)),
-    endRegion:!!s.data.zones?.[s.n-1],endPose:!!P(s,s.n-1)[1]};
+    estimated:!!P(s,s.n-1)[1]?.h,endRegion:!!s.data.zones?.[s.n-1],endPose:!!P(s,s.n-1)[1]};
   });
  }finally{await page.close()}
 }
@@ -49,8 +49,9 @@ async function analyze(browser){
    assert(r.ballFrames>=8&&r.firstBall<hit&&r.lastBall>hit);
    assert(r.endRegion||r.endPose);
    if(process.env.NO_BALL_BEFORE)assert(r.firstBall>=+process.env.NO_BALL_BEFORE);
-   if(process.env.EXPECT_REGION)assert(r.endRegion&&!r.endPose);
+   if(process.env.EXPECT_REGION)assert(r.endRegion&&r.endPose&&r.estimated);
    r.events.forEach((v,j)=>assert(Math.abs(v-[take,hit,land][j])<.11));
+   if(first)assert.equal(r.ballFrames,first.ballFrames);
    if(first)r.frames.forEach((f,j)=>assert(f==null?first.frames[j]==null:first.frames[j]!=null&&Math.abs(f-first.frames[j])<=2));
    first??=r;
   }
