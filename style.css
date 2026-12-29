@@ -320,3 +320,7 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 #pinBall[aria-pressed=true]{background:#a02c53;color:white}
 #screen.pinning{cursor:crosshair;outline:2px solid #ffd06a;outline-offset:-2px}
 #pinDialog progress{display:block;width:100%;accent-color:#fa749e;margin:18px 0}
+.jumpTiming{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:13px 0}
+.jumpTiming button{color:#e6d3dc;font-size:14px;padding:9px 2px;border-radius:12px;background:#271e29}
+.jumpTiming b{display:block;font-size:18px;color:#fff;margin-top:4px;font-variant-numeric:tabular-nums}
+.jumpTiming button:nth-child(2){background:#69203c;border-color:#b4476a}

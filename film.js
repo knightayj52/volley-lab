@@ -201,9 +201,24 @@
    a.replayCrop=book.crop;
    zoom=!!(slow||summary)&&!!book.crop;
   }
+  if(review?.cues){
+   // During a jump fit both the incoming ball and the feet in a stable
+   // crop. Never pan to a bystander if a pose drops out.
+   const r=a.data.auto.scale,peak=review.frames[4],v=a.v;
+   const visible=slow||summary||item.wide;
+   zoom=!!visible;
+   const ball=P(a,peak)[0],t=P(a,review.frames[2]),l=P(a,review.frames[5]);
+   const extent=[t[12],t[13],l[12],l[13],P(a,f)[1],P(a,f)[0],hip(P(a,f)),ball].filter(Boolean);
+   if(item.wide||hold&&f===peak)extent.push(...Precision.pathOf(a));
+   const x=extent.map(q=>q.x),y=extent.map(q=>q.y);
+   const left=Math.min(...x)-1.8*r,right=Math.max(...x)+1.8*r;
+   const up=Math.min(...y)-1.35*r,down=Math.max(...y)+1.18*r;
+   const k=Math.min(960/(right-left),900/(down-up))/Math.min(960/v.videoWidth,900/v.videoHeight);
+   a.replayCrop=visible&&extent.length?{x:(left+right)/2,y:(up+down)/2,z:clamp(k,1,4)}:null;
+  }
   if(C.width!==960||C.height!==h/7*10){C.width=960;C.height=h/7*10;}
   ctx.fillStyle='#06070a';ctx.fillRect(0,0,C.width,C.height);
-  view(a,0,960,true,review?(summary?book.lesson.focus:row?review.rows.findIndex(q=>q.name===row.name):-1):null,item.wide||!!(book.focus&&(hold||summary)),source);
+  view(a,0,960,true,review?(summary?book.lesson.focus:row?review.rows.findIndex(q=>q.name===row.name):-1):null,item.wide||!!(book.focus&&(hold||summary))||!!(review?.cues&&hold&&f===review.frames[4]),source);
   c.drawImage(C,24,80,672,h);
   rect(24,bottom,672,5,'#392431');rect(24,bottom,672*ratio,5,accent);
   label(fmt(sec(a,f))+'   /   F'+(f+1),28,bottom+37,22,muted);
@@ -224,6 +239,29 @@
    });
    label('점선은 추정 위치입니다. 공 방향 변화와 실제 손 접촉은 다를 수 있어요.',28,1122,20,muted);
    label('단일 카메라 기반 추정치   /   시간은 원본 기준',28,1166,22,accent);
+   return;
+  }
+  if(review?.cues){
+   const index=summary?book.lesson.focus:row?review.rows.indexOf(row):-1;
+   const [,,take,,hit,land]=review.frames;
+   const labels=['도약','타격 후보','착지'];
+   [take,hit,land].forEach((v,i)=>{
+    const x=24+i*226,on=f===v||!summary&&f>v&&f<([hit,land,land+a.data.fps*.32][i]);
+    rect(x,762,218,52,on?'#812847':'#232430');
+    label(labels[i],x+10,795,20,on?white:muted,650,93);
+    label(sec(a,v).toFixed(2)+'초',x+108,796,24,on?white:ice,800,100);
+   });
+   const title=item.wide?'공이 꺾인 지점':summary?'다음 연습 · '+review.rows[index].name:index>=0?'0'+(index+1)+'  '+review.rows[index].name:'이번 공격';
+   const cue=item.wide?['노란 선에서 분홍 선으로','방향 전환을 타격 후보로 표시했어요.','손과 공이 닿은 순간은 원본을 한 장씩 넘기며 확인하세요.']:index>=0?review.cues[index]:book.lesson.cue;
+   label(title,28,852,24,accent,800,206);
+   label(cue[0],243,852,27,white,750,445);
+   label(cue[1],28,891,23,muted,550,660);
+   rect(24,909,672,92,'#301a29');
+   wrap(cue[2],944,25,white,2);
+   label('골반 높이 변화 (화면 px)',28,1030,18,ice);
+   label('체공 추정 '+(sec(a,land)-sec(a,take)).toFixed(2)+'초   /   도약 → 타격 '+(sec(a,hit)-sec(a,take)).toFixed(2)+'초',291,1030,18,white,650,399);
+   if(attackChart(a,review.frames))c.drawImage(G,25,1037,670,125);
+   label('단일 카메라 추정 · 점선은 가림 추정 · 손과 공의 접촉은 미확인',28,1184,19,muted);
    return;
   }
   if(review){

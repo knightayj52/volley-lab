@@ -43,7 +43,7 @@ window.quickAnalyze=(()=>{
   $('autoReport').hidden=!a.n||!Object.keys(a.data.points).length;
   $('autoRetry').hidden=!a.n;
   $('autoRetry').textContent=meta?'다시 분석':'자동 분석 시작';
-  $('autoTitle').textContent=!a.n?'스파이크 촬영 팁':a.issue||(!meta?'현재 영상':meta.descent!=null?'공 경로 다시 보기':meta.proxy?'공격 장면 추정':meta.jumps?'점프 분석 결과':meta.set!=null?'토스 동작 후보':'선수 추적 결과');
+  $('autoTitle').textContent=!a.n?'스파이크 촬영 팁':a.issue||(!meta?'현재 영상':meta.jump?'내 스파이크 분석':meta.descent!=null?'공 경로 다시 보기':meta.proxy?'공격 장면 추정':meta.jumps?'점프 분석 결과':meta.set!=null?'토스 동작 후보':'선수 추적 결과');
   if(!a.n){
    line('선수 한 명은 자동으로 추적합니다. 가로와 세로 영상 모두 사용할 수 있습니다.');
    line('도움닫기부터 착지까지 발과 공이 모두 보이는 짧은 영상을 추천합니다. 처음에는 인터넷에서 분석 모델을 내려받습니다.','small');
@@ -97,7 +97,7 @@ window.quickAnalyze=(()=>{
   jump('토스 후보',meta.set);jump('릴리스',a.data.release);jump('공 정점',a.data.apex);
   if(alt)jump('머리 정점',alt.peak);else jump('골반 정점',m.peak);
   if(!review)M(a).forEach((f,i)=>jump(i===4?'타격 후보':spike[i][0],f));
-  if(meta.descent!=null){
+  if(meta.descent!=null&&!meta.jump){
    jump(meta.bend!=null?'공 방향 전환 후보':'공 하강 구간 끝',meta.descent);
    line('공이 내려오는 경로를 찾았어요. '+(meta.bend!=null?'분홍 선은 방향 전환 후의 이동입니다. ':'')+'손과의 접촉은 확인되지 않았어요.','small');
   }
@@ -118,7 +118,19 @@ window.quickAnalyze=(()=>{
    panel.hidden=false;
    panel.append(tag('small','MY SPIKE   /   오늘의 분석'));
    if(positive&&keep!==focus)panel.append(tag('div','유지할 점  ·  '+positive[0],'positive'));
-   panel.append(tag('h2',cue[0]),tag('p',cue[2]));
+   panel.append(tag('h2',cue[0]));
+   if(review.cues){
+    panel.append(tag('div',cue[1],'observed'));
+    const timing=tag('div','','jumpTiming');
+    for(const [i,name] of [[2,'도약'],[4,'타격 후보'],[5,'착지']]){
+     const btn=tag('button',name);
+     btn.append(tag('b',review.rows[i].label));
+     btn.onclick=()=>{stop();selected=review.rows[i];seek(review.frames[i]);$('stage').scrollIntoView({block:'nearest'})};
+     timing.append(btn);
+    }
+    panel.append(timing,tag('small','체공 추정 '+review.intervals.at(-3)[1]+' · 공 방향 전환 기준 · 손 접촉 미확인'));
+   }
+   panel.append(tag('p',cue[2]));
    const tools=tag('div','','tools'),playCut=tag('button','▶ '+review.rows[focus].name+' 다시 보기','primary'),save=tag('button','해설 영상 만들기');
    playCut.onclick=()=>{
     if(busy||s!==a)return;
@@ -149,7 +161,9 @@ window.quickAnalyze=(()=>{
     const [title,fact,tip]=courtCue(a,review,i);
     const short=tag('button',row.name);short.append(tag('span',row.label));short.disabled=b.disabled;short.onclick=b.onclick;
     strip.append(short);
-    card.append(b,tag('b',title,'reviewFound'),tag('p',tip,'reviewTip'));
+    card.append(b,tag('b',title,'reviewFound'));
+    if(review.cues)card.append(tag('small',fact,'observed'));
+    card.append(tag('p',tip,'reviewTip'));
     const evidenceText=stageEvidence(a,review,i);
     if(evidenceText)card.append(tag('small',evidenceText,'observed'));
     more(row.name+' · '+row.basis+' / '+row.detail);
@@ -157,7 +171,8 @@ window.quickAnalyze=(()=>{
    }
   }
   body.append(links);body.append(evidence);
-  if(meta.turn)line('공의 방향이 바뀐 지점을 표시했습니다. 가려진 손의 접촉과 타격 팔은 확인되지 않았습니다.','small');
+  if(meta.jump)more('공 방향 변화와 발목·골반 경로를 연결한 추정입니다. 손 접촉과 발이 닿은 정확한 프레임은 다를 수 있어요.');
+  else if(meta.turn)line('공의 방향이 바뀐 지점을 표시했습니다. 가려진 손의 접촉과 타격 팔은 확인되지 않았습니다.','small');
   else if(hit!=null){
    line((a.data.hand===7?'오른팔':'왼팔')+' 기준 · '+(meta.near?'공과 손목이 가까워진 순간입니다. 실제 접촉은 영상에서 확인하세요.':'공 접촉을 확인하지 못해 손목 최고점을 타격 후보로 표시했습니다.'));
    if(meta.near&&r.offset)more('공 중심은 타격 어깨 기준 '+r.offset+'입니다.');
@@ -281,7 +296,7 @@ window.quickAnalyze=(()=>{
    let chosen,at=-1;
    const tile=document.createElement('canvas');tile.width=tile.height=352;
    const tileCtx=tile.getContext('2d',{willReadFrequently:true});
-   function crop(x,y,side,trim=false){
+   function crop(x,y,side,trim=false,feet=false){
     const l=x-side/2,t=y-side/2;
     tileCtx.fillStyle='#333';tileCtx.fillRect(0,0,352,352);
     tileCtx.drawImage(picture,l,t,side,side,0,0,352,352);
@@ -290,7 +305,7 @@ window.quickAnalyze=(()=>{
      if(trim.top)tileCtx.fillRect(0,0,352,176-352*trim.top/side);
      tileCtx.fillRect(0,0,176-b,352);tileCtx.fillRect(176+b,0,176-b,352);
     }else if(trim)tileCtx.fillRect(0,326,352,26);
-    return candidates(model.detect(tile),side,side).map(p=>{
+    return candidates(model.detect(tile),side,side,feet).map(p=>{
      p.x+=l;p.y+=t;
      for(const [id,q] of Object.entries(p.points)){
       q.x=+(q.x+l).toFixed(1);q.y=+(q.y+t).toFixed(1);
@@ -452,6 +467,12 @@ window.quickAnalyze=(()=>{
     }
    }
    if(!toss&&target)Replay.recover(draft,meta,balls.patches,frames,target.radius);
+   if(!toss&&target&&meta.bend!=null&&M(draft)[4]==null){
+    status('공격자 다시 확인 중','공의 방향을 바꾼 장면에서 골반과 두 발의 경로를 다시 확인합니다.',0);
+    try{
+     await Jump.scan(draft,meta,target.radius,crop,async f=>{check();await scanAt(f);check()},v=>{progress.value=v});
+    }catch(err){check();if(err.message!=='seek')throw err}
+   }
    const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.descent??meta.proxy?.peak??M(draft)[2]??meta.set??at;
    // Do not discard completed measurements just because preview seeking failed.
    reader?.close();reader=null;
