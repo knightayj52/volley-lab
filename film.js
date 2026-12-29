@@ -116,7 +116,7 @@
     const duration=(f<a.n-1?t(f+1):a.v.duration)-t(f);
     const row=anchors.findLast(q=>q.f<=f);
     sequence.push({f,ms:Math.max(1,Math.round(duration*(slow?4000:1000))),row:slow?row:null,slow});
-    if(slow)for(const q of anchors.filter(q=>q.f===f))sequence.push({f,ms:q.tip?3600:2550,row:q,slow,hold:true});
+    if(slow)for(const q of anchors.filter(q=>q.f===f))sequence.push({f,ms:review?4800:q.tip?3600:2550,row:q,slow,hold:true});
    }
   }
   segment(a.v.duration<=12?0:left,a.v.duration<=12?a.v.duration:right,false);
@@ -125,13 +125,13 @@
    const t0=t(review.frames[4]);
    segment(Math.max(left,t0-.66),Math.min(right,t0+.55),false);
   }
-  sequence.push({f:center,ms:3400,summary:true});
+  sequence.push({f:review?review.rows[lesson(a,review).focus].f:center,ms:review?5500:3400,summary:true});
   if(sequence.length>4000)throw Error('long');
   const spanText=(i,j)=>span(a,i,j)?span(a,i,j).toFixed(2)+'초':'—';
   const o=attack?null:flight(a);
   const metrics=review?.intervals.slice(-3)??(attack?[['전체 체공',spanText(2,5)],['도약 → 타격',spanText(2,4)],['타격 → 착지',spanText(4,5)]]:
    [['정확도',o.score||'—'],['비행시간',o.T?o.T.toFixed(2)+'초':'—'],['목표 이탈',o.delta||'—']]);
-  return {sequence,metrics,attack,review,o,anchors};
+  return {sequence,metrics,attack,review,o,anchors,lesson:review&&lesson(a,review)};
  }
  function paint(c,a,book,item,ratio){
   const accent='#ff97b4',ice='#78e4d1',muted='#bebfce',white='#fffafc';
@@ -155,22 +155,27 @@
   rect(0,0,width,height,'#0e0f16');rect(26,26,6,33,accent);
   label(attack?'스파이크 분석':'토스 분석',48,55,30);
   label('VOLLEY LAB   /   '+document.querySelector('.ver').textContent,460,53,20,accent,800,232);
-  rect(24,80,672,504,'#06070a');
+  const h=review?630:504,bottom=80+h;
   zoom=!!(attack&&(slow||summary)&&cameraCenter(a));
-  if(C.width!==960||C.height!==720){C.width=960;C.height=720;}
-  ctx.fillStyle='#06070a';ctx.fillRect(0,0,960,720);view(a,0,960,true);
-  c.drawImage(C,24,80,672,504);
-  rect(24,584,672,5,'#392431');rect(24,584,672*ratio,5,accent);
-  label(fmt(sec(a,f))+'   /   F'+(f+1),28,621,20,muted);
-  label(summary?'분석 요약':hold?'정지 해설':slow?'0.25×   느린 화면':'1×   전체 흐름',518,621,21,accent,700,172);
+  if(C.width!==960||C.height!==h/7*10){C.width=960;C.height=h/7*10;}
+  ctx.fillStyle='#06070a';ctx.fillRect(0,0,C.width,C.height);
+  view(a,0,960,true,review?(summary?book.lesson.focus:row?review.rows.findIndex(q=>q.name===row.name):-1):null);
+  c.drawImage(C,24,80,672,h);
+  rect(24,bottom,672,5,'#392431');rect(24,bottom,672*ratio,5,accent);
+  label(fmt(sec(a,f))+'   /   F'+(f+1),28,bottom+37,22,muted);
+  label(summary?'분석 요약':hold?'정지 해설':slow?'0.25×   느린 화면':'1×   전체 흐름',510,bottom+37,22,accent,700,180);
   if(review){
-   const i=row?review.rows.findIndex(q=>q.name===row.name):summary?2:-1;
-   const [title,fact,tip]=i>=0?courtCue(a,review,i):['공격자의 움직임을 따라가세요','도움닫기부터 착지까지 한 번에 봅니다.','다음 느린 화면에서 여섯 단계를 확인하세요.'];
-   label(summary?'다음 연습':row?'0'+(i+1)+'  '+row.name:'전체 동작',30,668,25,accent,750,154);
-   label(title,200,668,27,white,750,486);
-   wrap(fact,711,24,muted,2);wrap(tip,780,24,white,2);
-   label('●  공',32,833,18,'#ffd36b');label('●  고관절 경로',135,833,18,ice);
-   label('●  타격 손목',326,833,18,accent);label('┄  가림 추정',518,833,18,muted);
+   const {positive,focus,cue}=book.lesson;
+   const i=row?review.rows.findIndex(q=>q.name===row.name):-1;
+   const [title,fact,tip]=i>=0?courtCue(a,review,i):cue;
+   const heading=summary?'다음 연습  /  '+review.rows[focus].name:i>=0?'0'+(i+1)+'   '+row.name:slow?'느린 화면으로 확인하세요':'이번 공격에서 볼 점';
+   label(heading,36,795,29,accent);
+   wrap(title,854,38,white,2);
+   wrap(summary&&positive&&positive[0]!==title?'유지할 점  ·  '+positive[0]:fact,920,28,muted,2);
+   rect(24,987,672,142,'#301a29');
+   wrap(tip,1034,30,white,3);
+   label('단일 카메라 추정치   ·   점선은 가림 추정   ·   시간은 원본 기준',30,1170,21,muted);
+   return;
   }else{
   const stage=row?row.name+'  ·  '+(row.check?.status??row.basis):summary?'핵심 기록':slow?'동작 준비':'동작 흐름';
   label(stage,32,668,30,white,750);

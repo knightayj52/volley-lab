@@ -230,7 +230,18 @@ const AutoMotion=(()=>{
    }
   }
   if(!best)return;
-  const {segment,near,r,vx}=best;
+  const {segment,r,vx}=best;
+  let {near}=best;
+  // A missing sample just before the face may be a blurred contact.
+  // Recheck the gap against incoming velocity before accepting a face as the ball.
+  if(!toss&&segment.at(-2).f===near-2&&segment.at(-3).f===near-3){
+   const [u,v]=segment.slice(-3);
+   const pred={x:v.x+vx/fps,y:2*v.y-u.y},face=found.get(near-1)?.points[1];
+   if(face&&points[near-1].some(b=>b.y<face.y-r*2&&dist(b,pred)<r*2.4&&
+    points[near].some(q=>q.r/r>.55&&q.r/r<2.8&&Math.abs(q.x-b.x-vx/fps)>r*3&&dist(q,b)<r*9&&q.y>b.y-r&&q.y<b.y+3*r))){
+    segment.pop();near=best.near=v.f;
+   }
+  }
   // Look for an abrupt direction change close to the overhead reach.
   const last=segment.at(-1),prev=segment.at(-2);
   for(let f=near;f<=Math.min(a.n-2,near+2);f++){

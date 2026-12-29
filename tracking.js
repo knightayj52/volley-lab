@@ -102,18 +102,18 @@ const Continuity=(()=>{
  }
  // Fit two projected segments to moving, illuminated pixels between the
  // shoulder and ball. The ball is a constraint, never a measured wrist.
- function reach(img,bg,k,p,r,hand){
+ function reach(img,bg,k,p,r,hand,pixel){
   const ball=p[0],head=p[1],sh=p[hand-4];
   if(!ball||!sh||!head||ball.y>=head.y||bg.length<4)return;
   const d=distance(ball,sh);
   if(d<1.42*r||d>3.32*r)return;
   const ux=(ball.x-sh.x)/d,uy=(ball.y-sh.y)/d;
-  const support=(x,y)=>{
+  const support=pixel||((x,y)=>{
    const X=Math.round(x*k),Y=Math.round(y*k);
    if(X<0||X>=img.width||Y<0||Y>=img.height)return 0;
    const i=4*(Y*img.width+X),R=img.data[i],G=img.data[i+1],B=img.data[i+2];
    return +(R>103&&G>70&&R>B*1.05&&G>B*.85&&R>G&&bg.filter(v=>Math.abs(R-v[i])+Math.abs(G-v[i+1])+Math.abs(B-v[i+2])>70).length>=3);
-  };
+  });
   function strip(a,b){
    let n=0;
    for(let i=1;i<=8;i++)for(let j=-2;j<=2;j++){
@@ -342,7 +342,9 @@ const Continuity=(()=>{
 
   const lo=Math.max(0,z.take-2),hi=Math.min(a.n-1,z.land+3);
   const put=(x,y)=>({x:+x.toFixed(1),y:+y.toFixed(1),a:true,h:true,filled:true});
-  for(let f=lo;f<=hi;f++){
+  const order=Array.from({length:hi-lo+1},(_,i)=>lo+i);
+  if(order.includes(z.hit))order.unshift(...order.splice(order.indexOf(z.hit),1));
+  for(const f of order){
    const p=P(a,f),m=track[f];
    if(!p[1]||!m||!p[2]||!p[3])continue;
    const dt=sec(a,f)-sec(a,z.hit);
@@ -360,6 +362,18 @@ const Continuity=(()=>{
     let n=0;
     for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)n+=foreground(x+i*r*.09,y+j*r*.09);
     return n/9;
+   }
+   if(f===z.hit&&!p[k]?.fit){
+    // In profile the two shoulder centres can nearly coincide. Use their
+    // midpoint as a hidden root only if an independent contour supports it.
+    const u=p[k-4],v=p[9-k];
+    reach(null,image.background,1,p,r,k,foreground);
+    if(!p[k]?.fit&&u&&v&&distance(u,v)<r){
+     const mid={x:(u.x+v.x)/2,y:(u.y+v.y)/2,h:true,a:true};
+     const candidate={...p,[k-4]:mid};
+     reach(null,image.background,1,candidate,r,k,foreground);
+     if(candidate[k]?.fit)Object.assign(p,candidate);
+    }
    }
    // A dark foreground jersey does not support an exposed shin.
    for(const j of [12,13]){
@@ -409,6 +423,38 @@ const Continuity=(()=>{
   }
  }
 
+ // Reject a second player's limb without forcing a side assignment in profile.
+ // Decisions use an immutable neighbourhood so forward and backward checks agree.
+ function guard(a,meta,r){
+  const z=meta.proxy,track=a.data.track;
+  if(!z||!track||!(r>0))return;
+  const edits=[],dt=Math.min(2,Math.max(.65,30/a.data.fps));
+  for(let f=Math.max(0,z.take-2);f<=Math.min(a.n-1,z.land+2);f++){
+   const p=P(a,f),m=track[f];
+   if(!m)continue;
+   for(const j of [6,7,12,13]){
+    const w=p[j],e=p[j-2],root=p[j-4],leg=j>=12;
+    if(!w?.h||!root||!e)continue;
+    const len=distance(w,e)/r,upper=distance(e,root)/r;
+    const peers=[-1,1].map(d=>{
+     const q=P(a,f+d),b=track[f+d];
+     if(!b)return;
+     const list=(leg?[12,13]:[j]).filter(i=>q[i]&&q[i-2]&&!q[i].filled);
+     return list.map(i=>({x:q[i].x+m.x-b.x,y:q[i].y+m.y-b.y})).sort((l,h)=>distance(l,w)-distance(h,w))[0];
+    }).filter(Boolean);
+    const jump=peers.length===2&&peers.every(q=>distance(w,q)>r*dt*(leg?.72:1.14));
+    const weak=!leg&&!w.fit&&!w.filled&&!w.agreed;
+    if(len<.34||len>1.8||upper<.28||upper>1.87||jump&&!w.fit||
+       weak&&(m.h||peers.length<2||peers.some(q=>distance(w,q)>r*.84*dt))){
+     edits.push(()=>{delete p[j];delete p[j-2]});
+    }else if(leg&&peers.length===2&&!w.filled&&peers.every(q=>distance(w,q)<r*.64*dt)){
+     const [u,v]=peers;
+     edits.push(()=>{for(const k of ['x','y'])w[k]=+(w[k]*.6+.2*(u[k]+v[k])).toFixed(2)});
+    }
+   }
+  }
+  edits.forEach(apply=>apply());
+ }
  async function polish(a,meta,anchor,background,small,seekFrame){
   if(!a.data.track||anchor.radius>330)return;
   const v=a.v,r=anchor.radius,tile=document.createElement('canvas'),ctx=tile.getContext('2d',{willReadFrequently:true});
@@ -419,6 +465,7 @@ const Continuity=(()=>{
    ctx.clearRect(0,0,d,d);ctx.drawImage(v,left,top,d,d,0,0,d,d);
    return {data:ctx.getImageData(0,0,d,d).data,width:d,height:d,left,top,background,scale:small.k,smallWidth:small.node.width};
   });
+  guard(a,meta,r);
  }
- return {kit,distance,recover,armRegion,reach,vote,legs,polish};
+ return {guard,kit,distance,recover,armRegion,reach,vote,legs,polish};
 })();

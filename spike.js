@@ -284,7 +284,7 @@ function personalReview(a,frames,peak){
  }
  const top=a.data.apex,release=a.data.release;
  const lag=peak!=null&&hit!=null?ms(hit,peak):null;
- const margin=Math.max(65,Math.ceil(1100/a.data.fps));
+ const margin=Math.max(65,Math.ceil((proxy?2100:1100)/a.data.fps));
  const late=lag>margin,early=lag!=null&&lag< -margin;
  const supported=meta.near||proxy?.hit!=null;
  if(top!=null&&hit!=null&&top<hit&&supported){
@@ -350,7 +350,7 @@ function personalReview(a,frames,peak){
   if(rise.length>=4&&base.f<=take+1&&high.f>=peak-1&&base.y-high.y>5){
    const dx=high.x-base.x,dy=base.y-high.y,ratio=Math.abs(dx)/dy;
    set(2,'허리 부근 이동 추정','상승 중 유니폼이 화면 '+(dx<0?'왼쪽':'오른쪽')+'으로 '+Math.round(Math.abs(dx))+'px, 위로 '+Math.round(dy)+'px 이동했습니다.',
-    ratio>1.25?'가로 이동이 더 큽니다. 동일한 토스에서 마지막 발을 더 빨리 모아 타점이 네트 쪽으로 밀리는지 비교하세요.':'이 구간에서는 가로 이동이 상승량보다 크게 두드러지지 않습니다. 같은 위치에서 도약을 반복해 보세요.');
+    ratio>1.25?'화면에서 가로 이동이 더 큽니다. 바닥 선을 기준으로 도약 위치와 착지 위치를 비교하세요.':'이 구간에서는 가로 이동이 상승량보다 크게 두드러지지 않습니다. 같은 위치에서 도약을 반복해 보세요.');
   }
   const arm=band(take,hit==null?peak:hit-1).filter(q=>q.rear&&P(a,q.f)[2]&&P(a,q.f)[3]);
   if(arm.length>=3&&hit!=null){
@@ -360,7 +360,10 @@ function personalReview(a,frames,peak){
     const up=Math.round(last.v-first.v);
     set(3,'팔 움직임 추정','타격 '+ms(hit,last.f)+'ms 전까지 어깨선 대비 뒤쪽 팔 후보가 '+Math.abs(up)+'px '+(up>=0?'올라갔습니다.':'내려갔습니다.'),
     '팔꿈치 각도는 가려져 확인하기 어렵습니다. 이 구간에서 뒤쪽 팔이 올라온 뒤 손이 공을 향하는지 천천히 비교하세요.');
-    out[3].moment=last.f;
+    // Mark the onset of a sustained rear-arm observation, not the last
+    // frame before the patch disappears into the other athlete.
+    const onset=shifts.find((q,i)=>q.f>take&&shifts[i+2]?.f===q.f+2);
+    if(onset)out[3].moment=onset.f;
    }
   }
   const after=band(land,frame(a,t(land)+.3));
@@ -394,7 +397,7 @@ function jointReview(a,frames){
   const set=[p[j-4],p[j-2],p[j]];
   if(set.some(q=>!q||q.filled))return;
   const approx=set.some(q=>!trusted(q));
-  if(approx&&!(set[1].fit&&set[2].fit||set[1].agreed&&set[2].agreed))return;
+  if(approx)return;
   const v=parseInt(angle(...set.map(q=>({...q,h:false}))));
   if(Number.isFinite(v))return {v,approx};
  };
@@ -429,7 +432,7 @@ function jointReview(a,frames){
  }
  if(hit!=null){
   const el=inner(P(a,hit),a.data.hand);
-  if(el&&(!el.approx||P(a,hit)[a.data.hand]?.fit)){
+  if(el&&[hit-1,hit+1].some(f=>f>=0&&f<a.n&&Math.abs(inner(P(a,f),a.data.hand)?.v-el.v)<=24)){
    out.elbow=el.v+'°';out.fit=el.approx;
   }
  }
@@ -437,51 +440,57 @@ function jointReview(a,frames){
 }
 // One observation and one practice cue. Keep full evidence in the report.
 function courtCue(a,review,i){
- const row=review.rows[i],c=row.check,j=review.joints;
- const [stride,plant,take,draw,hit,land]=review.frames;
- const dt=(l,r)=>(sec(a,r)-sec(a,l)).toFixed(2)+'초';
- const fallback=[c.status==='판단 보류'?'이 장면은 추가 확인이 필요합니다':c.status,c.detail.split('. ')[0],c.tip?.split('. ')[0]||'선수의 관절이 보이는지 확인하세요.'];
- if(row.f==null)return ['시점 미확인',row.basis,'앞뒤 장면에서 움직임을 확인하세요.'];
- const track=a.data.track,alt=a.data.auto.proxy;
- if(i===0&&plant!=null&&stride!=null){
-  const slower=c.status==='감속 확인',fast=c.status==='가속';
-  return [fast?'마지막 걸음에 속도가 붙습니다':slower?'디딤 전에 속도가 줄어듭니다':'도움닫기 리듬을 확인하세요',
-   '첫 이동부터 발 디딤까지 '+dt(stride,plant)+'입니다.',
-   slower?'출발을 조금 늦춰 중간에 기다리는 시간이 줄어드는지 보세요.':'마지막 두 걸음이 끊기지 않도록 같은 리듬을 반복하세요.'];
+ const {frames,rows}=review,c=rows[i].check;
+ const [start,plant,take,draw,hit,land]=frames;
+ const alt=a.data.auto.proxy,dt=(x,y)=>Math.abs(sec(a,y)-sec(a,x)).toFixed(2)+'초';
+ const status=c.status;
+ if(rows[i].f==null)return ['이 장면은 확인하기 어려워요',rows[i].basis,'다음 촬영에는 첫걸음부터 두 발까지 담아 주세요.'];
+ if(i===0&&plant!=null){
+  const slow=status==='감속 확인';
+  return [slow?'발을 딛기 전에 느려졌어요':status==='가속'?'마지막 걸음에 속도가 붙어요':'마지막 두 걸음을 보세요',
+   '도움닫기 시작부터 발 디딤까지 약 '+dt(start,plant)+' 걸렸어요.',
+   slow?'같은 토스에서 출발을 조금 늦춰 보세요. 중간에 멈추는 시간이 줄었는지 비교하세요.':'발을 디딜 때까지 같은 리듬으로 세 번 반복해 보세요.'];
  }
- if(i===1&&plant!=null&&take>plant){
-  const p=P(a,plant),d=p[12]&&p[13]?Math.round(Math.abs(p[12].x-p[13].x)):0;
-  return ['마지막 발을 모으는 구간입니다',
-   (d?'발목 간격 약 '+d+'px · ':'')+(alt?'상승':'도약')+'까지 '+dt(plant,take),
-   '앞발을 짚은 뒤 반대 발이 따라오는 순간을 확인하세요.'];
- }
- if(i===2&&alt&&track&&c.status==='허리 부근 이동 추정'){
-  const v=track[take],u=track[alt.peak];
-  if(v&&u&&!v.h&&!u.h){
-   const x=u.x-v.x,y=v.y-u.y,big=Math.abs(x)>y*1.25;
-   return [big?'위보다 옆으로 더 이동합니다':'허리의 상승 경로를 확인하세요',
-    '허리 부근이 화면 '+(x<0?'왼쪽':'오른쪽')+'으로 '+Math.round(Math.abs(x))+'px, 위로 '+Math.round(y)+'px 이동했습니다.',
-    big?'마지막 발을 조금 빨리 모아 옆으로 흐르는 양을 비교하세요.':'같은 출발점에서 점프해 상승 경로를 비교하세요.'];
+ if(i===1&&take>plant)return ['발을 딛고 올라가는 순간',
+  '발 디딤부터 '+(alt?'몸이 올라갈':'도약할')+' 때까지 약 '+dt(plant,take)+' 걸렸어요.',
+  '마지막 두 발을 짚는 소리에 맞춰 보세요. 두 번째 발까지 쉬지 않고 이어지나요?'];
+ if(i===2){
+  const u=a.data.track?.[take],v=a.data.track?.[alt?.peak];
+  if(status==='허리 부근 이동 추정'&&u&&v&&!u.h&&!v.h&&u.y-v.y>5){
+   const left=v.x<u.x,big=Math.abs(v.x-u.x)>(u.y-v.y)*1.25;
+   return [big?'위보다 옆으로 더 많이 움직여요':'몸이 위로 올라가요',
+    '화면에서 허리가 '+(left?'왼쪽':'오른쪽')+'으로 이동하며 올라갔어요. 화살표는 정점까지의 이동이에요.',
+    big?'착지 후에도 쏠린다면 마지막 걸음을 줄여 보세요. 같은 토스 세 번으로 착지 위치를 비교하세요.':'같은 위치에서 뛰며 공을 만나는 높이가 일정한지 보세요.'];
   }
+  if(['가로 이동 우세','상승 우세'].includes(status))return [status==='가로 이동 우세'?'가로 이동이 더 커요':'위로 더 많이 올라가요','도약부터 정점까지 화면 속 골반의 움직임을 비교했어요.','바닥 선을 기준으로 도약한 곳과 착지한 곳을 비교하세요.'];
  }
- if(i===3&&draw!=null&&hit>draw&&c.moment!=null){
-  return ['뒤쪽 팔이 앞으로 전환되는 구간입니다','팔 움직임이 포착된 뒤 '+dt(draw,hit)+'에 타격 후보가 보입니다.',
-   '앞손이 내려올 때 타격 팔이 공을 향해 이어지는지 보세요.'];
+ if(i===3){
+  if(status==='팔꿈치가 낮게 보임')return ['팔꿈치가 어깨 아래에 있어요','타격 직전 팔을 접은 두 장면에서 확인했어요.','공 없이 천천히 팔을 당겨 어깨 높이에서 멈추고 비교해 보세요.'];
+  if(draw!=null&&hit>draw&&c.moment!=null)return ['뒤쪽 팔이 보이는 구간이에요','약 '+dt(draw,hit)+' 뒤 공의 방향이 바뀌어요. 팔꿈치는 가려졌어요.','느린 화면에서 앞손이 내려갈 때 타격 팔이 앞으로 이어지는지 보세요.'];
+  if(status==='어깨 높이 부근 이상')return ['팔꿈치가 어깨 높이까지 올라와요','타격 직전 두 장면에서 팔을 접은 모습이 보여요.','팔꿈치를 당긴 다음 손이 공을 향하는 순서로 천천히 반복하세요.'];
  }
  if(i===4&&hit!=null){
-  const p=P(a,hit),ball=p[0],head=p[1];
-  if(ball&&head){
-   const gap=ball.x-head.x,n=Math.abs(Math.round(gap));
-   const lag=alt?Math.round((sec(a,hit)-sec(a,alt.peak))*1000):null;
-   return [n>3?'공이 머리 '+(gap<0?'왼쪽':'오른쪽')+'에 있습니다':'공과 머리가 수직에 가깝습니다',
-    '화면 가로 차이 '+n+'px'+(lag!=null?' · 머리 정점 '+(lag===0?'동시':Math.abs(lag)+'ms '+(lag>0?'후':'전')):''),
-    lag!=null&&Math.abs(lag)<70?'정점 가까이에서 만납니다. 같은 토스에서 이 리듬을 반복하세요.':'공과 손이 만나는 높이를 다음 시도와 비교하세요.'];
+  const peak=alt?.peak??spikeReview.metrics(a).peak;
+  if(peak!=null&&['정점 부근','정점 이후','정점 이전'].includes(status)){
+   const near=status==='정점 부근',late=hit>peak;
+   return [near?'정점 부근에서 타격한 듯해요':late?'내려오며 타격한 듯해요':'올라가며 타격한 듯해요',
+    (alt?'머리':'골반')+'가 가장 높을 때'+(peak===hit?'': '보다 약 '+dt(hit,peak)+(late?' 뒤':' 앞'))+(alt?' 공의 방향이 바뀌었어요.':' 공과 손목이 가까워졌어요.'),
+    near?'같은 높이의 토스를 세 번 받아 보세요. 정점 부근에서 다시 공을 만나는지 보세요.':late?'같은 토스에서 팔을 조금 일찍 당겨 보세요. 정점과의 시간 차이를 비교하세요.':'같은 토스에서 조금 더 올라간 뒤 공을 만나 보세요.'];
   }
+  return ['손목이 가장 높아진 순간','공과 손의 접촉은 확인되지 않았어요.','다음에는 공과 타격하는 손이 함께 보이게 찍어 주세요.'];
  }
- if(i===5&&hit!=null&&land>hit){
-  return [alt?'하강 후 몸이 이동하는 방향을 보세요':'착지 후 균형을 확인하세요',
-   c.status==='하강 후 이동 추정'?c.detail.split('동안 ').at(-1):'타격부터 '+(alt?'하강 종료':'착지')+'까지 '+dt(hit,land)+'입니다.',
-   '첫발이 닿은 뒤 골반이 두 발 사이로 돌아오는지 확인하세요.'];
+ if(i===5){
+  if(status==='한쪽 치우침 확인')return ['착지 후 골반이 한쪽에 있어요','양발 사이의 중심과 골반 위치에 차이가 보여요.','착지 자세를 한 박자 유지하고 골반이 두 발 사이에 오는지 보세요.'];
+  if(status==='중앙 부근')return ['골반이 양발 사이에 있어요','착지 직후 골반의 위치를 확인했어요.','한 박자 균형을 잡은 뒤 다음 동작으로 이어가세요.'];
+  if(alt)return ['착지는 머리 높이로 추정했어요',hit!=null?'타격 추정 시점에서 약 '+dt(hit,land)+' 뒤 머리의 하강이 끝나요.':'머리 움직임으로 착지 구간을 추정했어요.','발이 다시 보일 때 몸이 계속 쏠리는지, 다음 걸음을 내딛는지 확인하세요.'];
  }
- return fallback;
+ return ['이 구간은 판단을 보류했어요',c.detail.split('. ')[0],'다음에는 선수와 공이 겹치지 않는 옆쪽에서 촬영해 보세요.'];
+}
+function lesson(a,r){
+ const status=i=>r.checks[i].status;
+ const keep=[4,0,5,3].find(i=>['정점 부근','가속','중앙 부근','어깨 높이 부근 이상'].includes(status(i))&&r.frames[i]!=null);
+ const change=[4,3,5,0,2].find(i=>['정점 이후','정점 이전','팔꿈치가 낮게 보임','한쪽 치우침 확인','감속 확인','가로 이동 우세'].includes(status(i))&&r.frames[i]!=null);
+ const side=status(2)==='허리 부근 이동 추정'&&courtCue(a,r,2)[0].includes('옆으로');
+ const focus=change??(side?2:keep??[4,0,1,3,5,2].find(i=>r.frames[i]!=null&&r.checks[i].tip)??2);
+ return {keep,focus,cue:courtCue(a,r,focus),positive:keep!=null?courtCue(a,r,keep):null};
 }

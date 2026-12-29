@@ -7,22 +7,21 @@
 
 <main>
 <header>
- <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v0.47</small></div>
+ <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v1.0</small></div>
  <div class="actions"><button id="guide">▶ 사용법</button><button id="settings" aria-label="Google 연결 설정">연결 설정</button>
  <button id="login"><span class="googleMark">G</span> Google 로그인</button></div>
 </header>
 <div class="row connectionBar"><small id="connection" role="status">설정 확인 중</small><span class="sp"></span><small>단일 카메라 기반 추정치</small></div>
 <small id="driveInfo" hidden></small>
 <div id="driveStatus" class="row" hidden><span id="account"></span><span class="sp"></span><button id="logout">로그아웃</button></div>
-<div class="autoMode" role="group" aria-label="분석 모드">
-<button id="simpleMode" aria-pressed="true">자동 분석</button><button id="openToss">토스 분석</button><button id="expertMode" aria-pressed="false">전문가 모드</button></div>
-<details id="pairLab" class="box"><summary>두 영상 비교 · 비포/애프터 또는 두 카메라</summary>
-<div class="tools"><select id="pairType" aria-label="비교 방식"><option value="change">비포 / 애프터</option><option value="views">두 카메라 · 같은 동작</option></select>
-<button id="beforeClip">A · 이전</button><button id="afterClip">B · 이후</button><button class="primary" id="pairGo">나란히 보기</button></div>
-<p class="note" id="pairHint"></p><div id="pairDelta"></div></details>
 <div id="tossHelp" class="box" hidden><div class="tools"><b>토스 자동 분석</b><button class="primary" id="scanToss">세터와 공 추적</button><button id="pixelTarget">화면 목표점 지정</button><button id="applyNet" hidden>기준점 후보 적용</button></div><p class="note" id="tossStatus"></p><div id="tossTips"></div></div>
-<div class="row titlebar"><div><span class="tag">MOTION ANALYSIS</span><h1>배구 자세 분석</h1></div><span class="sp"></span>
-<div class="row" id="sources"><label class="btn primary">＋ 기기 영상<input type="file" id="file" accept="video/*,.mov,.mp4"></label><button id="drive">Drive에서 열기</button></div></div>
+<div id="welcome">
+<svg viewBox="0 0 320 96" fill="none" aria-hidden="true"><path d="M4 85H310M235 86V30M250 35v50M220 50h45M220 57h45M220 64h45" stroke="#86445c" stroke-width="2"/><path d="M25 77Q98 -42 210 24" stroke="#ff94b5" stroke-width="2.5" stroke-dasharray="4 7"/><path d="M212 25L295 78" stroke="#ff94b5" stroke-width="2.5"/><circle cx="210" cy="24" r="19" fill="#912345" stroke="#ffb4cb"/><g stroke="white" stroke-width="1.6"><circle cx="210" cy="24" r="13"/><path d="M202 14Q212 16 212 25Q203 30 198 25M212 25L222 31M208 12Q218 17 216 26M197 21Q204 25 211 21M202 34Q212 34 216 28"/></g></svg>
+<strong>내 스파이크, 어디를 바꿀까?</strong>
+<p>영상 한 편으로 동작을 천천히 보고<br>다음 연습에서 바꿀 한 가지를 찾아보세요.</p>
+</div><div class="row titlebar"><div><span class="tag">MOTION ANALYSIS</span><h1>배구 자세 분석</h1></div><span class="sp"></span>
+<div class="row" id="sources"><label class="btn primary">＋ 내 영상 선택<input type="file" id="file" accept="video/*,.mov,.mp4"></label><button id="drive">Drive에서 열기</button></div></div>
+<div id="firstTip">로그인 없이 바로 분석할 수 있어요.<br>여러 명이 보이면 내 번호만 눌러 주세요.</div>
 <div id="cloudProgress" hidden role="status"></div>
 <div class="box" id="vaultBar" hidden>
 <div class="row"><span class="tag">MY DRIVE</span><b id="vaultCount"></b><span class="sp"></span><button id="hubOpen" class="primary">내 영상 · 성장 대시보드</button></div>
@@ -48,12 +47,18 @@
 <div id="people" hidden><canvas id="peopleFrame"></canvas><div id="playerChoices" class="tools"></div></div>
 <small>이 기기에서 분석합니다. 원본은 자동으로 업로드되지 않습니다.</small>
 </dialog>
+<div class="autoMode" role="group" aria-label="분석 모드">
+<button id="simpleMode" aria-pressed="true">스파이크</button><button id="openToss">토스 분석</button><button id="expertMode" aria-pressed="false">전문가 모드</button></div>
+<details id="pairLab" class="box"><summary>두 영상 비교 · 비포/애프터 또는 두 카메라</summary>
+<div class="tools"><select id="pairType" aria-label="비교 방식"><option value="change">비포 / 애프터</option><option value="views">두 카메라 · 같은 동작</option></select>
+<button id="beforeClip">A · 이전</button><button id="afterClip">B · 이후</button><button class="primary" id="pairGo">나란히 보기</button></div>
+<p class="note" id="pairHint"></p><div id="pairDelta"></div></details>
 <nav id="tabs"><button class="on">스파이크</button><button>백토스 A</button><button>백토스 B</button><button>두 토스 비교</button></nav>
 <div class="row workbar">
 <div id="attackTabs" class="tools"><button id="attackA" class="on">스파이크 A</button><button id="attackB">스파이크 B</button><button id="duel">A/B 비교</button></div>
 <span class="sp"></span><div class="tools"><select id="profile" aria-label="성장 기록 선수"><option value="1">선수 1</option><option value="2">선수 2</option><option value="3">선수 3</option><option value="4">선수 4</option></select><button id="openDemo">분석 체험</button><button id="shoot">촬영 가이드</button><button id="diary">성장 기록</button><button id="report" class="primary" disabled>분석 리포트</button></div></div>
 <div class="grid"><section>
-<div class="box player"><div class="stage" id="stage"><canvas width="1280" height="720" id="screen"></canvas>
+<div class="box player"><div id="takeaway" hidden></div><div class="stage" id="stage"><canvas width="1280" height="720" id="screen"></canvas>
 <div class="empty" id="empty"><svg viewBox="0 0 100 82" fill="none" stroke-width="3" stroke-linecap="round"><path d="M5 67Q36 -22 91 38" stroke="#eb8ba6" stroke-dasharray="3 7"/><path d="M3 76H96M74 74V32M60 50H94M60 55H94M60 60H94" stroke="#966077"/><circle cx="47" cy="16" r="12" fill="#972949" stroke="#ffbbce"/><path d="M40 7Q50 17 40 25M46 16Q55 17 56 10M46 17Q49 25 54 25" stroke="#ffbbce" stroke-width="2"/></svg><strong id="prompt">스파이크 영상을 열어 주세요</strong><small id="sub">영상을 여기에 놓거나 기기에서 선택하세요.</small><div class="row" id="emptyActions"><label class="btn primary" id="openLabel" for="file">기기에서 선택</label><button id="cloudOpen">Google Drive</button></div></div></div>
 <nav id="jumpStrip" hidden aria-label="동작별 바로 가기"></nav>
 <div id="liveCoach" hidden></div>
@@ -66,7 +71,7 @@
 <button id="clearLoop" aria-label="반복 구간 지우기">초기화</button>
 <small id="loopNote" role="status"></small>
 </div>
-<div id="movieTools" hidden><button id="makeFilm" class="primary">분석 영상 만들기 · MP4</button><small id="filmHint"></small></div>
+<div id="movieTools" hidden><button id="makeFilm" class="primary">해설 영상 만들기 · MP4</button><small id="filmHint"></small></div>
 <div class="row legend" id="legend"></div><div id="hint"></div></div></div>
 <div id="syncTools" hidden class="box"><div class="tools"><b>타격 동기화</b><button data-sync="0">도약</button><button data-sync="500">타격</button><button data-sync="1000">착지</button></div><p class="note">두 영상의 도약·타격·착지를 각각 0·50·100%에 맞춥니다. 구간별 재생 속도는 다릅니다. 프레임 이동은 A 기준입니다.</p></div>
 <div id="studio" class="box" hidden>
@@ -126,7 +131,7 @@
 <div class="box" id="analysisChart"><div class="row"><h2 id="graphHead">공의 이동 궤적</h2><span class="sp"></span><small id="graphUnit">시간에 따른 높이</small></div><canvas id="chart" aria-label="그래프를 눌러 시점 이동" width="1000" height="200"></canvas><small id="graphJump" hidden>그래프를 누르면 해당 장면으로 이동합니다. </small><small id="graphNote"></small></div>
 </section><aside>
 <div class="box" id="autoCard">
-<span class="tag">AUTO &nbsp; / &nbsp; SPIKE</span>
+<span class="tag">SPIKE &nbsp; / &nbsp; REVIEW</span>
 <h2 id="autoTitle">영상 한 편으로 시작하세요</h2>
 <div id="autoBody" aria-live="polite"></div>
 <div class="tools"><button class="primary" id="autoRetry" hidden>다시 분석</button><button id="autoReport" hidden>상세 리포트</button><button id="autoExpert">전문가 모드</button></div>

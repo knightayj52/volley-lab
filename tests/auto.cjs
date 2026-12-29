@@ -130,6 +130,18 @@ async function suite(engine){
  assert(result.meta?.near&&result.meta.balls>=30&&result.marks[4]>=19&&result.marks[4]<=23&&result.apex!=null);
  assert(await p.isVisible('#autoReport'));
  assert(await p.isVisible('#analysisChart'));
+ assert(await p.isVisible('#takeaway .primary'));
+ assert(await p.isVisible('#takeaway h2'));
+ assert(!/px|ms\b/.test(await p.innerText('#takeaway')));
+ await p.click('#takeaway .primary');
+ await p.waitForFunction(()=>playing);
+ await p.waitForFunction(()=>!playing);
+ assert(await p.evaluate(()=>{
+  const p={1:{x:10,y:10},2:{x:15,y:20},4:{x:16,y:30,h:true},6:{x:17,y:31,h:true}};
+  const clip={n:3,data:{points:{1:p},fps:30,track:{1:{x:15,y:40}}}};
+  Continuity.guard(clip,{proxy:{take:0,land:2}},10);
+  return !!p[2]&&!p[4]&&!p[6];
+ }));
  assert(await p.isVisible('#makeFilm'));
  await p.keyboard.press('3');assert.equal(await p.evaluate(()=>s.f),result.marks[2]);
  await p.click('#makeFilm');await p.click('#closeFilm');await done();

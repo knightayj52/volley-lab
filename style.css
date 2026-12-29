@@ -275,3 +275,37 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 #jumpStrip [aria-pressed=true]{background:#872844;border-color:#ef83a6}
 #jumpStrip [aria-pressed=true] span{color:#fff}
 @media(max-width:700px){#jumpStrip:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* 1.0 · local first, with the coaching cue above the video */
+#welcome,#firstTip{display:none}
+.simple.waitingVideo #welcome,.simple.waitingVideo #firstTip{display:block;text-align:center;word-break:keep-all}
+#welcome{padding:clamp(18px,5vh,50px) 6px 6px;background:radial-gradient(ellipse at 50% 36%,#54203665,transparent 67%)}
+#welcome svg{display:block;width:min(84%,340px);margin:0 auto 22px}
+#welcome strong{font-size:clamp(21px,5.9vw,38px);letter-spacing:-.055em}
+#welcome p,#firstTip{font-size:15px;line-height:1.65;color:#c7c5d0;margin:12px 0}
+#firstTip{font-size:13px;color:#aeadbe}
+.simple.waitingVideo .titlebar>div:first-child,.simple.waitingVideo .titlebar>.sp,.simple.waitingVideo .grid section,.simple.waitingVideo .connectionBar,.simple.waitingVideo #driveInfo{display:none!important}
+.simple.waitingVideo .titlebar,.simple.waitingVideo .autoMode,.simple.waitingVideo #pairLab,.simple.waitingVideo .grid{max-width:540px;margin:14px auto;width:100%}
+.simple.waitingVideo .grid{display:block}
+.simple.waitingVideo #sources{display:grid;grid-template-columns:1fr;width:100%;gap:10px}
+.simple.waitingVideo #sources>*{text-align:center;padding:15px;font-size:16px;font-weight:700;border-radius:14px;min-height:52px}
+.simple.waitingVideo #sources .primary{background:linear-gradient(115deg,#aa3158,#872344)}
+.simple.waitingVideo .autoMode{margin-top:28px;display:flex}
+.simple.waitingVideo .autoMode button{flex:1}
+.simple.waitingVideo #autoCard .tag,.simple.waitingVideo #autoBody p{display:none}
+.simple.waitingVideo #autoCard h2{font-size:15px;margin:0}
+.simple.waitingVideo #autoCard small{margin-bottom:0}
+#takeaway{display:block;padding:18px;background:linear-gradient(135deg,#381a2b,#1a1924 75%);word-break:keep-all}
+#takeaway small{display:block;color:#d2bfc9;font-size:12px;line-height:1.5}
+#takeaway small:first-child{color:#ff98b6;letter-spacing:1.6px;font-weight:700}
+#takeaway .positive{color:#7ee5cf;margin:11px 0;font-size:14px}
+#takeaway h2{font-size:clamp(19px,4.8vw,26px);margin:10px 0 6px;letter-spacing:-.04em}
+#takeaway p,#liveCoach p{margin:6px 0 10px;line-height:1.55;font-size:15px;color:#ffedf4}
+#takeaway button{font-size:14px;padding:12px 9px;flex:auto}
+#takeaway .tools{margin:14px 0}
+#liveCoach{word-break:keep-all;line-height:1.55;padding:14px}
+#liveCoach div{color:#c5c2ce;font-size:14px}
+#liveCoach b{font-size:15px}
+.simple .stage.portrait:not(:fullscreen){max-height:52svh;max-width:min(100%,41.6svh)}
+.simple.waitingVideo .grid aside{display:block}
+@media(max-width:430px){.simple .actions{width:100%;justify-content:flex-end}.simple header{gap:4px}.simple header button{min-height:34px}.simple #takeaway{padding:15px}}
