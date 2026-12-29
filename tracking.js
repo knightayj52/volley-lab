@@ -598,7 +598,7 @@ const Continuity=(()=>{
   const read=async(f,m)=>{
    await seekFrame(f);
    const left=Math.floor(m.x-r*6),top=Math.floor(m.y-r*7),d=tile.width;
-   ctx.clearRect(0,0,d,d);ctx.drawImage(v,left,top,d,d,0,0,d,d);
+   ctx.clearRect(0,0,d,d);ctx.drawImage(a.scanImage?.()??v,left,top,d,d,0,0,d,d);
    return {data:ctx.getImageData(0,0,d,d).data,width:d,height:d,left,top,background,scale:small.k,smallWidth:small.node.width};
   };
   await swing(a,meta,r,read);
