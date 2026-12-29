@@ -36,6 +36,14 @@ function restoreRecord(r){
     safe.track[f]=point(p);if(p.rear)safe.track[f].rear=point(p.rear);
    }
   }
+  for(const key of ['turn','lift'])if(d.auto[key]===true)safe.auto[key]=true;
+  if(d.zones){
+   safe.zones={};
+   for(const [f,q] of Object.entries(d.zones)){
+    if(!valid(+f)||String(+f)!==f||!Number.isFinite(q.size)||q.size<=0||q.size>Math.max(s.v.videoWidth,s.v.videoHeight))bad();
+    safe.zones[f]={...point(q),size:q.size};
+   }
+  }
   if(valid(d.auto.set))safe.auto.set=d.auto.set;
   if(d.auto.proxy){
    const {take,land,peak,hit}=d.auto.proxy;

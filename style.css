@@ -311,3 +311,6 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 @media(max-width:430px){.simple .actions{width:100%;justify-content:flex-end}.simple header{gap:4px}.simple header button{min-height:34px}.simple #takeaway{padding:15px}}
 #takeaway .arcLink{color:#ffdf83;background:#121119;border:1px solid #665147;width:100%;margin-bottom:10px;font-size:13px}
 #liveCoach .observed,#autoCard .observed{display:block;color:#7de6d3;font-weight:700;font-size:14px;line-height:1.4}
+.signals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0 18px}
+.signals span{font-size:clamp(12px,1.5vw,14px);font-weight:600;background:#1b1b27;border:1px solid #383746;border-radius:10px;padding:9px;word-break:keep-all}
+.signals .solid{color:#86e7d5}.signals .limited{color:#ffd893}

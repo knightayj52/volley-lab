@@ -34,9 +34,16 @@ function singleReport(a){
    add('머리 정점 추정',fmt(sec(a,peak)));
    if(hit!=null)add('공 방향 변화 기준 타격 후보',fmt(sec(a,hit)));
    tips.push(a.data.auto.proxy.shoe?'신발 윤곽으로 접지 변화를 추정했습니다. 실제 접지와 손의 접촉은 영상에서 확인하세요.':'발목과 팔 추적이 불안정합니다. 위 구간은 실제 체공시간과 다르며 손과 공의 접촉은 미확인입니다.');
-  }else if(a.data.auto)tips.push('자동 분석 · 단계와 공 위치는 추정입니다. '+(a.data.auto.near?'공과 손목이 가까운 시점을 타격 후보로 사용했습니다.':'공 접촉 미확인 · 자동 타격 후보는 손목 최고점 기준입니다.'));
+  }else if(a.data.auto?.lift)tips.push('발목·골반 기준 도약과 착지 추정. 시간은 영상 기준입니다. '+(a.data.auto.turn?'공의 방향 변화 기준 타격 후보입니다.':'공의 접촉은 미확인입니다.'));
+  else if(a.data.auto)tips.push('자동 분석 · 단계와 공 위치는 추정입니다. '+(a.data.auto.near?'공과 손목이 가까운 시점을 타격 후보로 사용했습니다.':'공 접촉 미확인 · 자동 타격 후보는 손목 최고점 기준입니다.'));
   const m=spikeReview.metrics(a),r=strike(a),rpm=spinResult(a);
-  metric('airtime',span(a,2,5));metric('toHit',span(a,2,4));add('타격 → 착지',showTime(span(a,4,5)));
+  if(a.data.auto?.lift){
+   add('영상 속 도약 → 타격',showTime(span(a,2,4)));
+   add('영상 속 타격 → 착지',showTime(span(a,4,5)));
+   tips.push('발목·골반 추정 구간은 실제 체공시간 기록에서 제외합니다.');
+  }else{
+   metric('airtime',span(a,2,5));metric('toHit',span(a,2,4));add('타격 → 착지',showTime(span(a,4,5)));
+  }
   if(m.delay!=null)metric('delay',Math.round(m.delay*1000));
   metric('elbow',parseInt(m.elbow));metric('contact',r.net);metric('velocity',r.kph==null?null:+r.kph.toFixed(1));
   if(r.degrees!=null)metric('slope',+r.degrees.toFixed(1));
