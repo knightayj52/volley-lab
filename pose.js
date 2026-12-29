@@ -13,10 +13,10 @@ async function getPoseEngine(){
  }
  return poseEngine
 }
-function candidates(result,w,h){
+function candidates(result,w,h,feet=false){
  return result.landmarks.map((lm,index)=>{
   const points={};
-  for(const [n,j] of bodyParts.entries()){
+  for(const [n,j] of (feet?[...bodyParts,29,30,31,32]:bodyParts).entries()){
    const p=lm[j];
    if(!p||!(p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1))continue;
    points[n+1]={x:Math.round(p.x*w*10)/10,y:Math.round(p.y*h*10)/10,a:true,h:(p.visibility??1)<.6};

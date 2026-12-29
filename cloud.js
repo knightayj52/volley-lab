@@ -51,6 +51,9 @@ function restoreRecord(r){
   if(valid(d.auto.descent)&&d.points[d.auto.descent]?.[0]){
    safe.auto.descent=d.auto.descent;
    if(d.auto.bend===d.auto.descent)safe.auto.bend=d.auto.bend;
+   const jump=d.auto.jump;
+   if(valid(jump?.peak)&&safe.auto.bend===d.marks[4]&&safe.auto.scale)
+    safe.auto.jump={peak:jump.peak,recovered:valid(jump.recovered)?jump.recovered:0};
   }
   if(valid(d.auto.set))safe.auto.set=d.auto.set;
   if(d.auto.proxy){

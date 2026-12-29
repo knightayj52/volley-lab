@@ -183,6 +183,8 @@ function attackReview(a){
  if(proxy)for(const [i,k] of [[2,'take'],[4,'hit'],[5,'land']])frames[i]??=proxy[k]??null;
  const take=frames[2],hit=frames[4],land=frames[5];
  if(take==null||land==null||take>=land)return;
+ if(meta.jump&&meta.turn&&hit===meta.bend&&frames[1]!=null&&take<hit&&hit<land&&meta.jump.peak>=take&&meta.jump.peak<land)
+  return Jump.review(a,frames);
  const time=f=>sec(a,f),duration=(l,r)=>l!=null&&r!=null&&l<r?(time(r)-time(l)).toFixed(2)+'초':null;
 
  const reason=['발목 간격이 큰 도움닫기 장면','디딤 직전 골반이 가장 낮은 장면','두 발목이 올라간 장면','타격 팔꿈치가 가장 굽은 장면',meta.near?'공과 손목이 가까운 장면':'손목이 가장 높은 장면','발목이 기준 높이로 돌아온 장면'];
@@ -491,6 +493,7 @@ function jointReview(a,frames){
 }
 // One observation and one practice cue. Keep full evidence in the report.
 function courtCue(a,review,i){
+ if(review.cues)return review.cues[i];
  const {frames,rows}=review,c=rows[i].check;
  const [start,plant,take,draw,hit,land]=frames;
  const alt=a.data.auto.proxy,dt=(x,y)=>Math.abs(sec(a,y)-sec(a,x)).toFixed(2)+'초';
@@ -562,6 +565,7 @@ function stageEvidence(a,r,i){
  return '';
 }
 function lesson(a,r){
+ if(r.cues)return {focus:r.focus,cue:r.cues[r.focus]};
  const status=i=>r.checks[i].status;
  const keep=[4,0,5,3].find(i=>['정점 부근','가속','중앙 부근','어깨 높이 부근 이상'].includes(status(i))&&r.frames[i]!=null);
  const change=[4,3,5,0,2].find(i=>['정점 이후','정점 이전','팔꿈치가 낮게 보임','한쪽 치우침 확인','감속 확인','가로 이동 우세'].includes(status(i))&&r.frames[i]!=null);

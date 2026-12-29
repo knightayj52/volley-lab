@@ -196,7 +196,7 @@ function cleanOverlay(a,pt,X,W,overview,stage,full){
  ballTrail(a,pt,hit??a.data.auto.bend,full);
  if(p[0]){
   const q=pt(p[0]);ctx.strokeStyle=yellow;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,overview?12:20,0,Math.PI*2);ctx.stroke();
-  if(hit!=null&&f===hit&&!overview)tag(p[0],'타격 추정',yellow);
+  if(hit!=null&&f===hit&&!overview&&!a.data.auto.jump)tag(p[0],'타격 추정',yellow);
  }
  ctx.shadowBlur=0;
 }
