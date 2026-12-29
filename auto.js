@@ -44,6 +44,7 @@ window.quickAnalyze=(()=>{
   if(a.issue)line(a.detail);
   if(!meta){if(!a.issue)line('기존 기록은 그대로 유지됩니다. 상세 리포트나 전문가 모드에서 확인하세요.');return}
   line('선수 감지 '+meta.frames+' / '+a.n+' 프레임'+(meta.filled?' · 보간 '+meta.filled+'프레임':'')+' · 공 후보 '+meta.balls+' 프레임'+(meta.jumps>1?' · 점프 '+meta.jumps+'회 중 대표 장면':'') ,'small');
+  if(a.data.track)line('유니폼으로 재확인한 자세 '+(meta.recovered||0)+'프레임 · 민트색은 옷 위치, 점선은 가림 추정입니다.','small');
   const hit=M(a)[4],m=spikeReview.metrics(a),c=Lab.chain(a),t=Lab.timing(a),r=strike(a);
   const grid=tag('div','','stats'),links=tag('div','','tools');
   function stat(k,v){
@@ -80,7 +81,7 @@ window.quickAnalyze=(()=>{
    body.append(replay);
   }
   if(review){
-   line('내 동작 분석 · '+review.checks.filter(c=>c.tip).length+' / 6개 비교 가능','h3');
+   line('내 동작 분석 · '+review.checks.filter(c=>c.tip).length+' / 6개 관찰'+(a.data.auto?.proxy?' · 대체 지표 포함':''),'h3');
    line('시각을 누르면 해당 장면으로 이동합니다. 고정 카메라의 화면상 변화이며 비교 기준은 연습용 추정치입니다.','small');
    for(const [i,row] of review.rows.entries()){
     const card=tag('div','','phaseCoach');
@@ -98,7 +99,7 @@ window.quickAnalyze=(()=>{
    if(meta.near&&r.offset)line('공 중심은 타격 어깨 기준 '+r.offset+'입니다.');
   }else if(alt){
    line(alt.hit!=null?'공이 내려오다가 방향이 바뀌는 순간을 타격 후보로 잡았습니다. 손과 공의 접촉은 확인되지 않았습니다.':'공의 하강 구간에서 머리가 올라가는 동작이 보입니다. 타격 시점은 확인되지 않았습니다.');
-   line('관절 추적이 불안정해 팔과 하체 표시를 생략하고 파란 점선으로 머리 경로를 표시했습니다. 체공시간과 팔꿈치 각도는 계산에서 제외했습니다.','small');
+   line('선수가 겹친 구간의 관절은 점선으로 표시하거나 생략했습니다. 실제 체공시간과 팔꿈치 각도는 보류합니다.','small');
   }else if(meta.set!=null)line('두 손에서 공이 위로 멀어지는 장면입니다. 백토스 목표와 두 영상 비교는 전문가 모드에서 확인하세요.');
   else line('도약부터 착지까지 이어지는 공격을 확인하지 못했습니다. 선수의 몸 전체가 보이고 카메라가 고정된 장면에서 더 잘 동작합니다.');
   if(meta.frames<a.n*.65)line('선수 추적이 끊긴 구간이 있습니다. 선수들이 겹치지 않는 짧은 장면으로 다시 시도해 보세요.');
@@ -114,7 +115,7 @@ window.quickAnalyze=(()=>{
   canvas.width=Math.round(v.videoWidth*k);canvas.height=Math.round(v.videoHeight*k);
   ctx.drawImage(v,0,0,canvas.width,canvas.height);
   $('people').hidden=false;progress.hidden=true;
-  status('내 번호를 선택하세요','분석할 선수 한 명만 누르세요.');
+  status(isAttack(idx)?'내 번호를 선택하세요':'토스를 올리는 세터를 선택하세요','분석할 선수 한 명만 누르세요.');
   const buttons=$('playerChoices');buttons.replaceChildren();
   return new Promise(resolve=>{
    task.finish=resolve;
@@ -137,8 +138,8 @@ window.quickAnalyze=(()=>{
  function cancel(){if(job){job.cancelled=true;job.finish?.(null);job.abort?.()}}
  $('abortAuto').onclick=cancel;
  dialog.oncancel=e=>{e.preventDefault();cancel()};
- async function run(a,retry=false){
-  if(!simple||busy||!a.n||a!==s||!isAttack(idx)||job||window.vault?.pending(a))return;
+ async function run(a,retry=false,toss=false){
+  if((toss?idx!==0&&idx!==1:!simple||!isAttack(idx))||busy||!a.n||a!==s||job||window.vault?.pending(a))return;
   if(retry&&Object.keys(a.data.points).length&&!confirm('현재 탭의 좌표와 동작 시점을 새 분석으로 바꿀까요? 전문가 모드에서 실행 취소할 수 있습니다.'))return;
   stop();busy=true;
   const task=job={cancelled:false},start=frame(a,a.v.currentTime),original=a.v.onseeked,v=a.v;
@@ -185,10 +186,11 @@ window.quickAnalyze=(()=>{
    let chosen,at=-1;
    const tile=document.createElement('canvas');tile.width=tile.height=352;
    const tileCtx=tile.getContext('2d');
-   function crop(x,y,side){
+   function crop(x,y,side,trim=false){
     const l=x-side/2,t=y-side/2;
     tileCtx.fillStyle='#333';tileCtx.fillRect(0,0,352,352);
     tileCtx.drawImage(v,l,t,side,side,0,0,352,352);
+    if(trim)tileCtx.fillRect(0,326,352,26);
     return candidates(model.detect(tile),side,side).map(p=>{
      p.x+=l;p.y+=t;
      for(const [id,q] of Object.entries(p.points)){
@@ -241,6 +243,7 @@ window.quickAnalyze=(()=>{
    const focus=tiled&&target&&target.radius<Math.max(w,h)*.105;
    // Follow away from the chosen frame in each direction. Keep coordinates in source space.
    const order=Array.from({length:a.n},(_,i)=>!focus?i:i<a.n-at?at+i:a.n-1-i);
+   const trace={};let tracker;
    let last=target,vx=0,vy=0,missing=0;
    a.f=-1;
    for(const [step,f] of order.entries()){
@@ -249,6 +252,9 @@ window.quickAnalyze=(()=>{
     small.ctx.drawImage(large.node,0,0,W,H);
     const img=small.ctx.getImageData(0,0,W,H);
     if(f===at-1){last=target;vx=vy=missing=0}
+    if(focus&&f===at&&chosen)tracker=Continuity.kit(target,img,small.k);
+    if(f===at-1)tracker?.reset();
+    const pos=tracker?.next(img);if(pos)trace[f]=pos;
     const pred=focus?{x:last.x+vx*(missing+1),y:last.y+vy*(missing+1),radius:last.radius}:null;
     let list=focus?crop(pred.x,pred.y,target.radius*(missing?12:9.6)):candidates(model.detect(large.node),w,h);
     if(focus&&(!chosen&&step%6===0||missing>1||f===at)){
@@ -291,15 +297,40 @@ window.quickAnalyze=(()=>{
    check();
    if(!chosen){at=AutoMotion.featured(frames);if(at<0)throw Error('missing');chosen=frames[at][0]}
    const draft={...a,data:{marks:[],points:{},ref:[],fps:a.data.fps,hand:7}};
-   const meta=AutoMotion.analyze(draft,frames,balls,at,chosen);
+   const meta=(toss?TossScan:AutoMotion).analyze(draft,frames,balls,at,chosen);
+   if(toss){
+    draft.data.ref=a.data.ref.slice();
+    const net=TossScan.antenna(background,W,H,small.k);
+    a.netCandidate=!basis(draft)?net:undefined;
+    a.tossNote=!meta.balls?'공의 비행 구간을 찾지 못했습니다.':M(draft)[2]==null?'공 경로를 찾았지만 양손에서 떨어지는 순간은 미확인입니다.':
+     '릴리스 후보 '+sec(a,M(draft)[2]).toFixed(2)+'초 · '+(M(draft)[4]!=null?'방향 변화 기준 공격 후보 '+sec(a,M(draft)[4]).toFixed(2)+'초':'도착 미확인');
+   }
    if(meta.frames<3)throw Error('missing');
+   if(!toss&&meta.proxy&&draft.data.apex!=null){
+    const first=TossScan.start(draft,balls,draft.data.apex),sets=[];
+    if(first!=null)for(let f=first;f<=first+3;f++){
+     const b=P(draft,f)[0];if(!b)continue;
+     check();await scanAt(f);
+     sets[f]=crop(b.x,b.y+chosen.radius*3,chosen.radius*10);
+    }
+    const release=TossScan.handoff(draft,first,sets);
+    if(release!=null)draft.data.release=release;
+    meta.balls=Object.values(draft.data.points).filter(q=>q[0]).length;
+   }
+   if(tracker&&meta.proxy&&!toss){
+    status('겹친 선수 다시 구분 중','선택한 선수의 옷 색과 이동 경로를 비교합니다.');
+    await Continuity.recover(draft,meta,trace,target,crop,async f=>{check();await scanAt(f);check()},f=>{progress.value=(f+1)/a.n},(q,dir,r)=>{
+     small.ctx.drawImage(v,0,0,W,H);
+     return Continuity.armRegion(small.ctx.getImageData(0,0,W,H),background,small.k,q,dir,r);
+    });
+   }
    const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.proxy?.peak??M(draft)[2]??meta.set??at;
    await scanAt(resultFrame);check();
    checkpoint();a.data=draft.data;a.data.auto=meta;
    a.loop=null;contactTarget=null;aiming=false;zoom=false;
    a.anchor={x:chosen.x,y:chosen.y,f:at};
    finalFrame=resultFrame;
-   if(meta.proxy||M(a)[4]!=null)zoom=true;
+   if(!toss&&(meta.proxy||M(a)[4]!=null))zoom=true;
    preview=-1;showOverlays=true;
   }catch(e){
    const issue=e.message==='seek'?'영상 이동을 완료하지 못했습니다':e.message==='cancel'?'분석을 중단했습니다':e.message==='missing'?'선수를 찾지 못했습니다':stage==='model'?'분석 모델을 열지 못했습니다':'영상을 분석하지 못했습니다';
@@ -316,6 +347,8 @@ window.quickAnalyze=(()=>{
  }
  $('expertMode').onclick=$('autoExpert').onclick=()=>mode(false);
  $('simpleMode').onclick=()=>mode(true);
+ $('scanToss').onclick=()=>run(s,true,true);
+ $('applyNet').onclick=()=>{if(!busy&&s.netCandidate&&confirm('영상의 안테나와 네트 교차점을 기준으로 자동 추정한 축을 적용할까요? 적용 후 기준점 위치를 확인하세요.')){checkpoint();s.data.ref=s.netCandidate;s.netCandidate=null;$('edit').open=true;refresh()}};
  $('autoRetry').onclick=()=>run(s,true);
  $('autoReport').onclick=openReport;
  $('empty').addEventListener('click',e=>{if(simple&&!s.n&&!e.target.closest('button,label,input'))$('file').click()});

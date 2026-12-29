@@ -7,7 +7,7 @@
 
 <main>
 <header>
- <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v0.44</small></div>
+ <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v0.45</small></div>
  <div class="actions"><button id="guide">▶ 사용법</button><button id="settings" aria-label="Google 연결 설정">연결 설정</button>
  <button id="login"><span class="googleMark">G</span> Google 로그인</button></div>
 </header>
@@ -16,7 +16,7 @@
 <div id="driveStatus" class="row" hidden><span id="account"></span><span class="sp"></span><button id="logout">로그아웃</button></div>
 <div class="autoMode" role="group" aria-label="분석 모드">
 <button id="simpleMode" aria-pressed="true">자동 분석</button><button id="openToss">토스 분석</button><button id="expertMode" aria-pressed="false">전문가 모드</button></div>
-<p id="tossHelp" class="note" hidden>토스 분석은 기준점과 시점 지정이 필요합니다. 백토스 A 또는 B에 영상을 열고, 릴리스와 도착을 지정한 뒤 ‘추적점 · 기준 길이 설정’에서 기준점 세 곳과 공 중심을 표시하세요. 두 영상은 ‘두 토스 비교’에서 볼 수 있습니다.</p>
+<div id="tossHelp" class="box" hidden><div class="tools"><b>토스 자동 분석</b><button class="primary" id="scanToss">세터와 공 추적</button><button id="applyNet" hidden>기준점 후보 적용</button></div><p class="note" id="tossStatus"></p></div>
 <div class="row titlebar"><div><span class="tag">MOTION ANALYSIS</span><h1>배구 자세 분석</h1></div><span class="sp"></span>
 <div class="row" id="sources"><label class="btn primary">＋ 기기 영상<input type="file" id="file" accept="video/*,.mov,.mp4"></label><button id="drive">Drive에서 열기</button></div></div>
 <div id="cloudProgress" hidden role="status"></div>
@@ -233,6 +233,8 @@
 <script src="./device.js"></script>
 <script src="./vault.js"></script>
 <script src="./cloud.js"></script>
+<script src="./toss-scan.js"></script>
+<script src="./tracking.js"></script>
 <script src="./auto-motion.js"></script>
 <script src="./auto.js"></script>
 <script src="./film.js"></script>

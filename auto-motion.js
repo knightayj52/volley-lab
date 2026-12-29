@@ -165,7 +165,7 @@ const AutoMotion=(()=>{
  }
  // Fit a rising and falling flight segment independently of the wrist detector.
  // Only measurements supported by actual pixels are kept. Short holes remain gaps.
- function arc(a,balls,found){
+ function arc(a,balls,found,toss=false){
   const fps=a.data.fps,step=Math.max(3,Math.round(.31*fps));
   let best=null;
   const points=balls.map(list=>list.filter(p=>p.score>=.61&&p.r>Math.min(a.v.videoWidth,a.v.videoHeight)*.004).slice(0,20));
@@ -195,6 +195,7 @@ const AutoMotion=(()=>{
       err+=loss;
       hits.push({...pick,f});
       if(dt<=0)continue;
+      if(toss){near=f;continue}
       const player=found.get(f),face=player?.points[1];
       if(!trusted(face)||r>player.radius*.8||r<player.radius*.08)continue;
       if(pick.y<face.y&&dist(face,pick)<player.radius*2.8)near=f;
@@ -217,9 +218,9 @@ const AutoMotion=(()=>{
    const dt=sec(a,f)-sec(a,near);
    const predicted={x:last.x+vx*dt,y:last.y+(last.y-prev.y)*dt/(sec(a,near)-sec(a,prev.f))};
    const face=found.get(f)?.points[1];
-   if(!face)continue;
+   if(!toss&&!face)continue;
    for(const b of (f===near?[last]:points[f])){
-    if(dist(predicted,b)>2.6*r||dist(face,b)>r*9||b.y>face.y||b.r/r<.5||b.r/r>2.6)continue;
+    if(dist(predicted,b)>2.6*r||!toss&&(dist(face,b)>r*9||b.y>face.y)||b.r/r<.5||b.r/r>2.6)continue;
     const out=points[f+1].find(q=>q.r/r>.55&&q.r/r<2.8&&Math.abs(q.x-b.x-vx/fps)>r*2.2&&dist(q,b)<r*9&&q.y>b.y-r&&q.y<b.y+3*r);
     if(!out)continue;
     if(f!==near)segment.push({...b,f});
