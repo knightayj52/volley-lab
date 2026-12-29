@@ -74,11 +74,11 @@ function reviewScale(a,W,film){
 function ballTrail(a,pt,hit,full){
  const fps=a.data.fps,w=a.v.videoWidth,h=a.v.videoHeight;
  const start=a.data.release??Math.max(0,(hit??a.f)-Math.ceil(fps*1.6));
- const end=Math.min(a.n-1,full?hit+Math.ceil(.45*fps):a.f,(hit??a.f)+Math.ceil(.45*fps));
- if(hit!=null&&a.f>hit+.92*fps&&!full)return;
+ const end=Math.min(a.n-1,full?hit+Math.ceil(3*fps):a.f,(hit??a.f)+Math.ceil(3*fps));
+ if(hit!=null&&a.f>hit+3.5*fps&&!full)return;
  const parts=[];
  let old;
- for(let j=Math.max(start,end-Math.ceil(fps*3));j<=end;j++){
+ for(let j=start;j<=end;j++){
   let b=P(a,j)[0];
   if(!b)continue;
   // Smooth only the display of consecutive points before impact. Keep the
@@ -115,7 +115,7 @@ function ballTrail(a,pt,hit,full){
 }
 function flightView(a,hit,W){
  const pts=[];
- for(let f=Math.max(0,a.data.release??hit-Math.ceil(1.6*a.data.fps));f<=Math.min(a.n-1,hit+Math.ceil(.45*a.data.fps));f++){
+ for(let f=Math.max(0,a.data.release??hit-Math.ceil(1.6*a.data.fps));f<=Math.min(a.n-1,hit+Math.ceil(3*a.data.fps));f++){
   const p=P(a,f);
   if(p[0])pts.push(p[0]);
  }
@@ -191,7 +191,7 @@ function cleanOverlay(a,pt,X,W,overview,stage,full){
   }
  }
  ballTrail(a,pt,hit,full);
- if(p[0]&&(hit==null||f<=hit+Math.round(.18*a.data.fps))){
+ if(p[0]){
   const q=pt(p[0]);ctx.strokeStyle=yellow;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,overview?12:20,0,Math.PI*2);ctx.stroke();
   if(f===hit&&!overview)tag(p[0],'타격 추정',yellow);
  }
@@ -200,12 +200,13 @@ function cleanOverlay(a,pt,X,W,overview,stage,full){
 function view(a,X,W,film=false,stage=null,wide=false){
 const hit=a.data.auto?.proxy?.hit??M(a)[4];
 const full=!!(hit!=null&&a.data.auto&&isAttack(a.i)&&!cmp()&&(wide||!film&&window.quickAnalyze?.simple()&&!playing&&a.f===hit));
-const fit=full&&(wide||!zoom)?flightView(a,hit,W):null;
+const following=hit!=null&&a.f>hit&&P(a,a.f)[0]&&a.data.auto&&isAttack(a.i)&&!cmp()&&(film||window.quickAnalyze?.simple());
+const fit=(full&&(wide||!zoom)||following&&zoom)?flightView(a,hit,W):null;
 let p=P(a,a.f),v=a.v,h=fit||cameraCenter(a),z=fit?fit.z:h?reviewScale(a,W,film):1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
 if(!fit&&h&&zoom&&a.data.auto&&isAttack(a.i)&&!cmp()&&k>C.height)dy=clamp(dy+C.height*.058,C.height-k,0);
 let pt=q=>q&&({x:q.x*scale+dx+X,y:q.y*scale+dy});a.unmap=(x,y)=>({x:(x-X-dx)/scale,y:(y-dy)/scale});
 ctx.save();ctx.beginPath();ctx.rect(X,0,W,C.height);ctx.clip();ctx.drawImage(v,X+dx,dy,w,k);if(a.anchor&&a.anchor.f===a.f&&!P(a,a.f)[1]&&!playing&&showOverlays){const hit=pt(a.anchor);dot(ctx,hit,13,'#42edc8');dot(ctx,hit,6,'#13151c')}
-if(!showOverlays){ctx.restore();return}
+if(!showOverlays||window.ballCorrection?.active()&&!film){ctx.restore();return}
 if(isAttack(a.i)&&a.data.auto&&(film||window.quickAnalyze?.simple())&&!cmp()&&rec?.state!=='recording'){
  if(!film&&zoom){
   const frames=window.quickAnalyze?.frames(a);
@@ -375,7 +376,7 @@ $('zoom').textContent=zoom&&!cmp()&&!cameraCenter(s)?'확대 대기 · 추적 �
 $('hint').textContent=busy?'추적 중 · 완료 후 자동 추정 위치를 확인하세요.':!cmp()&&s.n?(zoom&&!hip(P(s,s.f))&&!P(s,s.f)[1]&&!P(s,s.f)[8]&&!P(s,s.f)[9]?'이 프레임에 머리나 고관절을 표시하면 확대됩니다.':$('edit').open?'화면에서 '+$('point').selectedOptions[0].textContent+' 위치를 찍으세요.':''):'';
 if(contactMode())$('hint').textContent='손과 공이 맞닿은 곳을 눌러 접촉점을 기록하세요.';
 if(!cmp()){let i=preview>=0?preview:Math.max(0,phaseAt(s));Array.from($('phases').children).forEach((x,j)=>x.classList.toggle('active',j===i));$('coachTitle').textContent=modes()[i][0]+' · 일반 코칭';$('coachText').textContent=modes()[i][2]}if(!window.quickAnalyze?.simple()||s.data.auto&&!busy)graph()}
-function refresh(){window.updatePair?.();window.quickAnalyze?.render();window.filmUI?.();window.vault?.change();if(typeof refreshAI==='function')refreshAI();stats();phases();draw();$('fps').value=s.data.fps;$('hand').value=s.data.hand;$('fps').disabled=!!s.pts;$('fpsNote').textContent=s.pts?'영상의 프레임별 표시 시각을 사용합니다.':'고정 프레임 간격으로 추정합니다. 영상 속성에 표시된 FPS를 확인하세요.'}
+function refresh(){window.ballCorrection?.render();window.updatePair?.();window.quickAnalyze?.render();window.filmUI?.();window.vault?.change();if(typeof refreshAI==='function')refreshAI();stats();phases();draw();$('fps').value=s.data.fps;$('hand').value=s.data.hand;$('fps').disabled=!!s.pts;$('fpsNote').textContent=s.pts?'영상의 프레임별 표시 시각을 사용합니다.':'고정 프레임 간격으로 추정합니다. 영상 속성에 표시된 FPS를 확인하세요.'}
 function place(a,f){a.f=clamp(Math.round(f),0,a.n-1);a.v.currentTime=sec(a,a.f)+.25*((a.f<a.n-1?sec(a,a.f+1):a.v.duration)-sec(a,a.f))}
 function seek(f){if(!ready()||busy)return;preview=-1;if(cmp()){progress=clamp(f/1000,0,1);for(let a of pair())place(a,syncFrame(a,progress))}else place(s,f);draw()}
 function stop(){if(s)delete s.reviewEnd;cancelAnimationFrame(ticket);playing=false;clips.forEach(a=>a.v.pause());$('play').textContent='▶ 재생';if(rec?.state==='recording')rec.stop()}

@@ -107,7 +107,8 @@
   const all=Object.keys(a.data.points).map(Number).sort((x,y)=>x-y);
   const center=review?.frames[4]??M(a)[attack?4:2]??anchors[0]?.f??all[0]??a.f;
   const start=Math.max(0,Math.min(t(center)-1.6,t(anchors[0]?.f??center)-.35));
-  const end=Math.min(a.v.duration,Math.max(t(center)+1,t(anchors.at(-1)?.f??center)+.5));
+  const tail=review&&review.frames[4]!=null?Precision.pathOf(a).filter(p=>p.f>=center&&t(p.f)<=t(center)+3).at(-1)?.f:null;
+  const end=Math.min(a.v.duration,Math.max(t(center)+1,t(anchors.at(-1)?.f??center)+.5,tail!=null?t(tail)+.18:0));
   const left=Math.max(start,t(center)-5),right=Math.min(end,t(center)+5);
   const sequence=[];
   function segment(lo,hi,slow){
@@ -126,7 +127,7 @@
    if(P(a,f)[0]&&[1,2,3].some(d=>P(a,f+d)[0])&&[1,2,3].some(d=>P(a,f-d)[0]))
     sequence.push({f,ms:4200,wide:true,hold:true});
    const t0=t(f);
-   segment(Math.max(left,t0-.66),Math.min(right,t0+.55),false);
+   segment(Math.max(left,t0-.66),Math.min(right,Math.max(t0+.55,tail!=null?t(tail)+.15:0)),false);
   }
   sequence.push({f:review?review.rows[lesson(a,review).focus].f:center,ms:review?5500:3400,summary:true});
   if(sequence.length>4000)throw Error('long');

@@ -190,6 +190,7 @@ function attackReview(a){
   reason[1]='도약 전 골반이 가장 낮은 후보';
   reason[2]='보이는 발목과 골반 상승 · 접지 추정';
   reason[5]='발목 높이 회복 · 첫 접지 추정';
+  if(meta.soles){reason[2]='신발 하단이 바닥을 벗어난 첫 후보';reason[5]='신발 하단이 바닥에 닿은 첫 후보'}
   if(meta.turn)reason[4]='공의 방향 변화 · 손 접촉 미확인';
  }
  if(proxy){
@@ -335,7 +336,7 @@ function personalReview(a,frames,peak){
   }
  }
  if(meta.lift&&plant!=null&&take!=null){
-  set(1,'발목·골반 기준','디딤 후보에서 도약까지 영상 기준 '+ms(take,plant)+'ms입니다.','골반이 가장 낮을 때부터 발이 뜰 때까지 멈추는 구간이 있는지 보세요.');
+  set(1,meta.soles?'신발 하단 기준':'발목·골반 기준','디딤 후보에서 도약까지 영상 기준 '+ms(take,plant)+'ms입니다.','골반이 가장 낮을 때부터 발이 뜰 때까지 멈추는 구간이 있는지 보세요.');
  }
  if(meta.turn&&t(land)-t(take)>1.1){
   set(4,'방향 전환 확인','영상의 재생 시간이 길어 정점 대비 타격 시차 평가는 보류했습니다.','손과 공이 가까워질 때 몸이 계속 올라가는지 확인하세요.');
@@ -437,13 +438,25 @@ function jointReview(a,frames){
     const q=inner(P(a,f),j);if(q)rows.push(q);
    }
    if(rows.length<2||Math.max(...rows.map(q=>q.v))-Math.min(...rows.map(q=>q.v))>26)return;
-   return {v:median(rows.map(q=>q.v)),approx:rows.some(q=>q.approx)};
+   return {v:median(rows.map(q=>q.v)),samples:rows.map(q=>q.v),approx:rows.some(q=>q.approx)};
   }).filter(Boolean);
   if(legs.length){
    const v=legs.map(q=>q.v).sort((x,y)=>x-y);
-   out.knee=legs.some(q=>q.approx)?(Math.floor(v[0]/5)*5)+'–'+(Math.ceil(v.at(-1)/5)*5)+'°':(v.length===2?v.join('–'):v[0])+'°';
-   if(legs.some(q=>q.approx)&&v[0]===v.at(-1))out.knee='약 '+(Math.round(v[0]/5)*5)+'°';
-   out.kneeNote=(legs.some(q=>q.approx)?'가림 추정 · 좌우 판정 보류':'2D')+' · '+(legs.length===2?'양쪽 내각 범위':'한쪽 내각');
+   out.knee=(v.length===2?v.join('–'):v[0])+'°';
+   out.kneeNote='2D · '+(legs.length===2?'양쪽 내각 범위':'한쪽 내각');
+  }
+  // A hidden knee often has only two independent estimates. Picking
+  // the higher of those two biases the result toward an extended leg.
+  if(legs.some(q=>q.approx)){
+   const values=legs.flatMap(q=>q.samples).map(x=>Math.round(x/5)*5);
+   const lo=Math.min(...values),hi=Math.max(...values);
+   out.knee=lo===hi?'약 '+lo+'°':lo+'–'+hi+'°';
+   out.kneeNote='가림 추정 · 디딤 전후 '+(legs.length===2?'양쪽':'한쪽')+' · 5° 단위';
+  }
+  const band=a.data.auto?.kneeBand;
+  if(band&&out.knee){
+   out.knee=band[0]===band[1]?'약 '+band[0]+'°':band.join('–')+'°';
+   out.kneeNote='디딤 전후 · 확대 비교 범위';
   }
   const start=Math.max(frames[0]??0,frame(a,Math.max(0,sec(a,plant)-.4))),series=[];
   for(let f=start;f<=plant;f++){
@@ -543,6 +556,7 @@ function stageEvidence(a,r,i){
  const z=a.data.auto?.proxy,j=r.joints;
  if(i===1&&j.knee)return (j.kneeNote.includes('양쪽')?'양쪽 무릎 ':'무릎 ')+j.knee+(j.kneeNote.includes('가림')?' · 추정':' · 화면 각도');
  if(i===4&&j.elbow)return '팔꿈치 '+j.elbow+(j.fit?' · 윤곽 추정':' · 화면 각도');
+ if(a.data.auto.soles&&(i===2||i===5))return '신발 하단 · 바닥 기준 추정';
  if(a.data.auto.lift&&(i===2||i===5))return '발목 · 골반 기준 추정';
  if(z?.shoe&&(i===2||i===5))return '신발 기준 체공 약 '+(sec(a,z.land)-sec(a,z.take)).toFixed(2)+'초';
  return '';

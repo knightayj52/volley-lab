@@ -7,7 +7,7 @@
 
 <main>
 <header>
- <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v1.2</small></div>
+ <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v1.3</small></div>
  <div class="actions"><button id="guide">▶ 사용법</button><button id="settings" aria-label="Google 연결 설정">연결 설정</button>
  <button id="login"><span class="googleMark">G</span> Google 로그인</button></div>
 </header>
@@ -60,7 +60,8 @@
 <div class="grid"><section>
 <div class="box player"><div id="takeaway" hidden></div><div class="stage" id="stage"><canvas width="1280" height="720" id="screen"></canvas>
 <div class="empty" id="empty"><svg viewBox="0 0 100 82" fill="none" stroke-width="3" stroke-linecap="round"><path d="M5 67Q36 -22 91 38" stroke="#eb8ba6" stroke-dasharray="3 7"/><path d="M3 76H96M74 74V32M60 50H94M60 55H94M60 60H94" stroke="#966077"/><circle cx="47" cy="16" r="12" fill="#972949" stroke="#ffbbce"/><path d="M40 7Q50 17 40 25M46 16Q55 17 56 10M46 17Q49 25 54 25" stroke="#ffbbce" stroke-width="2"/></svg><strong id="prompt">스파이크 영상을 열어 주세요</strong><small id="sub">영상을 여기에 놓거나 기기에서 선택하세요.</small><div class="row" id="emptyActions"><label class="btn primary" id="openLabel" for="file">기기에서 선택</label><button id="cloudOpen">Google Drive</button></div></div></div>
-<nav id="jumpStrip" hidden aria-label="동작별 바로 가기"></nav>
+<div id="ballFix" hidden><div class="tools"><button id="pinBall" aria-pressed="false">공 다시 지정</button><button id="undoPin" hidden>이전 경로 복원</button><small id="pinNote" role="status"></small></div></div>
+<nav id="jumpStrip"  hidden aria-label="동작별 바로 가기"></nav>
 <div id="liveCoach" hidden></div>
 <div class="controls"><div class="row"><span id="name" class="note">영상 대기 중</span><span class="sp"></span><span id="time" class="mono">00:00.000</span></div>
 <input aria-label="탐색" id="bar" type="range" min="0" max="1" value="0" step="1" disabled>
@@ -247,8 +248,11 @@
 <script src="./tracking.js"></script>
 <script src="./ball-model.js"></script>
 <script src="./rally.js"></script>
+<script src="./precision.js"></script>
 <script src="./auto-motion.js"></script>
 <script src="./auto.js"></script>
+<dialog id="pinDialog" aria-label="공 다시 추적"><h2>선택한 공을 따라가는 중</h2><p>앞뒤 장면을 확인합니다. 선수 선택은 유지됩니다.</p><progress id="pinProgress" max="1"></progress><button id="stopPin">취소</button></dialog>
+<script src="./pinpoint.js"></script>
 <script src="./film.js"></script>
 <script src="./guide.js"></script>
 </body></html>
