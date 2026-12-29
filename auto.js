@@ -80,13 +80,15 @@ window.quickAnalyze=(()=>{
    body.append(replay);
   }
   if(review){
-   line('6단계 코칭 · 시간을 눌러 이동','h3');
+   line('내 동작 분석 · '+review.checks.filter(c=>c.tip).length+' / 6개 비교 가능','h3');
+   line('시각을 누르면 해당 장면으로 이동합니다. 고정 카메라의 화면상 변화이며 비교 기준은 연습용 추정치입니다.','small');
    for(const [i,row] of review.rows.entries()){
     const card=tag('div','','phaseCoach');
     const b=tag('button','0'+(i+1)+'  '+row.name+'  ·  '+row.label,'stepLink');
     b.disabled=row.f==null;
     b.onclick=()=>{stop();zoom=true;selected=row;seek(row.f);$('stage').scrollIntoView({block:'start'})};
-    card.append(b,tag('small',row.basis),tag('p',[row.detail,row.tip].filter(Boolean).join(' ')));
+    card.append(b,tag('small',row.basis),tag('b',row.check.name+' · '+row.check.status,row.tip?'reviewFound':'reviewGap'),tag('p',row.detail));
+    if(row.tip)card.append(tag('p',row.tip,'reviewTip'));
     body.append(card);
    }
   }
@@ -94,10 +96,6 @@ window.quickAnalyze=(()=>{
   if(hit!=null){
    line((a.data.hand===7?'오른팔':'왼팔')+' 기준 · '+(meta.near?'공과 손목이 가까워진 순간입니다. 실제 접촉은 영상에서 확인하세요.':'공 접촉을 확인하지 못해 손목 최고점을 타격 후보로 표시했습니다.'));
    if(meta.near&&r.offset)line('공 중심은 타격 어깨 기준 '+r.offset+'입니다.');
-   if(m.delay!=null)line('타격 후보는 골반 정점'+(m.delay===0?'과 같은 장면입니다.':'보다 '+Math.abs(Math.round(m.delay*1000))+' ms '+(m.delay>0?'뒤입니다.':'앞입니다.'))+' 두 장면을 번갈아 보며 팔이 펴지는 시점을 비교하세요.');
-   if(meta.near&&t.relative!=null)line(t.relative===0?'공 정점과 도약이 같은 프레임입니다.':'공 정점보다 '+Math.abs(t.relative)+' ms '+(t.relative<0?'먼저':'뒤에')+' 도약한 것으로 추정합니다.');
-   for(const tip of [...armFeedback(a,m,r).filter(x=>x.startsWith('팔꿈치 내각이')||x.startsWith('타격 시 몸통')).slice(0,1),
-     ...Lab.training(a,c,t,Lab.steps(a)).filter(x=>!x.startsWith('다음 시도')).slice(0,2)])line(tip);
   }else if(alt){
    line(alt.hit!=null?'공이 내려오다가 방향이 바뀌는 순간을 타격 후보로 잡았습니다. 손과 공의 접촉은 확인되지 않았습니다.':'공의 하강 구간에서 머리가 올라가는 동작이 보입니다. 타격 시점은 확인되지 않았습니다.');
    line('관절 추적이 불안정해 팔과 하체 표시를 생략하고 파란 점선으로 머리 경로를 표시했습니다. 체공시간과 팔꿈치 각도는 계산에서 제외했습니다.','small');
@@ -143,11 +141,28 @@ window.quickAnalyze=(()=>{
   if(!simple||busy||!a.n||a!==s||!isAttack(idx)||job||window.vault?.pending(a))return;
   if(retry&&Object.keys(a.data.points).length&&!confirm('현재 탭의 좌표와 동작 시점을 새 분석으로 바꿀까요? 전문가 모드에서 실행 취소할 수 있습니다.'))return;
   stop();busy=true;
-  const task=job={cancelled:false},start=a.f,original=a.v.onseeked,v=a.v;
+  const task=job={cancelled:false},start=frame(a,a.v.currentTime),original=a.v.onseeked,v=a.v;
   const check=()=>{if(task.cancelled||a!==s)throw Error('cancel')};
-  a.issue='';a.detail='';v.onseeked=null;
+  a.issue='';a.detail='';v.onseeked=null;selected=null;
+  $('scanFrame').hidden=true;
+  // Reuse the already loaded local blob, including for Drive files.
+  async function scanAt(f){
+   try{await moveTo(a,f)}catch(err){
+    check();if(err.message!=='seek'||task.recovered||!v.src.startsWith('blob:'))throw err;
+    task.recovered=true;
+    await new Promise((resolve,reject)=>{
+     const clear=()=>{clearTimeout(t);v.removeEventListener('loadeddata',done)};
+     const done=()=>{clear();resolve()};
+     const t=setTimeout(()=>{clear();reject(Error('seek'))},12000);
+     v.addEventListener('loadeddata',done);v.load();
+    });
+    check();await moveTo(a,f);
+   }
+  }
   $('people').hidden=true;progress.hidden=false;
   status('분석 모델 준비 중','영상을 이 기기에서 처리합니다. 처음 실행하면 시간이 조금 걸립니다.');
+  // WebKit can stop supplying decoded pixels when the source is outside the viewport.
+  $('stage').scrollIntoView({block:'center',behavior:'instant'});
   dialog.showModal();
 
   let timer,stage='model',finalFrame=start;
@@ -156,6 +171,7 @@ window.quickAnalyze=(()=>{
     task.abort=()=>reject(Error('cancel'));timer=setTimeout(()=>reject(Error('timeout')),90000);
    })]);
    clearTimeout(timer);task.abort=null;check();stage='scan';
+   if(retry){status('같은 영상에서 다시 분석 중','처음부터 전체 구간을 확인합니다.');await scanAt(0);check()}
    const w=v.videoWidth,h=v.videoHeight;
    function layer(max){
     const node=document.createElement('canvas'),k=Math.min(1,max/Math.max(w,h));
@@ -199,7 +215,7 @@ window.quickAnalyze=(()=>{
    const background=[];
    const tiled=Math.max(w,h)>460;
    for(const f of samples){
-    check();await moveTo(a,f);check();
+    check();await scanAt(f);check();
     large.ctx.drawImage(v,0,0,large.node.width,large.node.height);
     small.ctx.drawImage(large.node,0,0,W,H);background.push(small.ctx.getImageData(0,0,W,H).data);
     let options=candidates(model.detect(large.node),w,h);
@@ -216,7 +232,7 @@ window.quickAnalyze=(()=>{
     if(score>rank){at=f;group=options;rank=score}
    }
    if(group.length>1){
-    await moveTo(a,at);check();
+    await scanAt(at);check();
     chosen=await choose(group,v,task);check();
     $('people').hidden=true;progress.hidden=false;
    }
@@ -228,7 +244,7 @@ window.quickAnalyze=(()=>{
    let last=target,vx=0,vy=0,missing=0;
    a.f=-1;
    for(const [step,f] of order.entries()){
-    check();await moveTo(a,f);check();
+    check();await scanAt(f);check();
     large.ctx.drawImage(v,0,0,large.node.width,large.node.height);
     small.ctx.drawImage(large.node,0,0,W,H);
     const img=small.ctx.getImageData(0,0,W,H);
@@ -244,8 +260,9 @@ window.quickAnalyze=(()=>{
     }
     frames[f]=list;
     balls[f]=detect(img);
+    let display=list;
     if(focus){
-     const q=closest(list,pred,false);
+     const q=closest(list,pred,false);display=q?[q]:[];
      if(q){
       vx=.5*vx+.5*(q.x-last.x)/(missing+1);vy=.5*vy+.5*(q.y-last.y)/(missing+1);
       last=q;missing=0;
@@ -263,7 +280,7 @@ window.quickAnalyze=(()=>{
     if(step%3===0||step===a.n-1){
      monitor.hidden=false;paint.drawImage(small.node,0,0);
      paint.strokeStyle='#79deff';paint.lineWidth=1.6;
-     for(const {points} of list)for(const [l,r] of edges){
+     for(const {points} of display)for(const [l,r] of edges){
       const u=points[l],b=points[r];if(!u||!b)continue;
       paint.beginPath();paint.setLineDash(u.h||b.h?[3,3]:[]);paint.moveTo(u.x*small.k,u.y*small.k);paint.lineTo(b.x*small.k,b.y*small.k);paint.stroke();
      }
@@ -276,20 +293,24 @@ window.quickAnalyze=(()=>{
    const draft={...a,data:{marks:[],points:{},ref:[],fps:a.data.fps,hand:7}};
    const meta=AutoMotion.analyze(draft,frames,balls,at,chosen);
    if(meta.frames<3)throw Error('missing');
-   check();checkpoint();a.data=draft.data;a.data.auto=meta;
+   const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.proxy?.peak??M(draft)[2]??meta.set??at;
+   await scanAt(resultFrame);check();
+   checkpoint();a.data=draft.data;a.data.auto=meta;
+   a.loop=null;contactTarget=null;aiming=false;zoom=false;
    a.anchor={x:chosen.x,y:chosen.y,f:at};
-   finalFrame=M(a)[4]??meta.proxy?.hit??meta.proxy?.peak??M(a)[2]??meta.set??at;
+   finalFrame=resultFrame;
    if(meta.proxy||M(a)[4]!=null)zoom=true;
    preview=-1;showOverlays=true;
   }catch(e){
-   const issue=e.message==='cancel'?'분석을 중단했습니다':e.message==='missing'?'선수를 찾지 못했습니다':stage==='model'?'분석 모델을 열지 못했습니다':'영상을 분석하지 못했습니다';
+   const issue=e.message==='seek'?'영상 이동을 완료하지 못했습니다':e.message==='cancel'?'분석을 중단했습니다':e.message==='missing'?'선수를 찾지 못했습니다':stage==='model'?'분석 모델을 열지 못했습니다':'영상을 분석하지 못했습니다';
    a.issue=issue;
-   a.detail=e.message==='cancel'?'영상을 유지했습니다. 원할 때 다시 분석하세요.':e.message==='missing'?'선수 몸통이 크게 보이는 영상을 사용하거나 전문가 모드에서 선수를 선택하세요.':stage==='model'?'인터넷 연결과 브라우저를 확인한 뒤 다시 시도하세요.':'짧은 H.264 MP4 영상으로 다시 시도하세요.';
+   a.detail=e.message==='seek'?'기존 결과를 유지했습니다. 같은 영상에서 다시 분석을 눌러 주세요.':e.message==='cancel'?'영상을 유지했습니다. 원할 때 다시 분석하세요.':e.message==='missing'?'선수 몸통이 크게 보이는 영상을 사용하거나 전문가 모드에서 선수를 선택하세요.':stage==='model'?'인터넷 연결과 브라우저를 확인한 뒤 다시 시도하세요.':'짧은 H.264 MP4 영상으로 다시 시도하세요.';
   }finally{
+   if(a.issue&&a===s)try{await moveTo(a,finalFrame)}catch{a.f=frame(a,v.currentTime)}
    clearTimeout(timer);job=null;busy=false;v.onseeked=original;
    $('peopleFrame').onclick=null;$('peopleFrame').width=1;$('playerChoices').replaceChildren();
    $('scanFrame').width=1;$('scanFrame').hidden=true;
-   dialog.close();seek(finalFrame);refresh();
+   dialog.close();refresh();
    if(innerWidth<901)$('stage').scrollIntoView({block:'start'});
   }
  }

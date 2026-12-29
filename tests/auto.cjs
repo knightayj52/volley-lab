@@ -101,6 +101,20 @@ async function suite(engine){
    console.log('PASS real model, two people');
   }
  }
+ // Positive and negative controls for each comparison. No footage in the repository.
+ const checks=await p.evaluate(()=>{
+  const a={i:2,n:60,v:{videoWidth:400,videoHeight:300},data:{fps:30,hand:7,auto:{near:true},release:2,apex:20,points:{},marks:[3,17,21,26,34,41]}};
+  for(let f=0;f<a.n;f++){
+   const x=f<10?100+6*f:f<21?160+2*(f-10):182+5*(f-21);
+   const y=140-Math.max(0,36-4*Math.abs(30-f));
+   a.data.points[f]={3:{x,y:y-40},5:{x:x+20,y:y-30},7:{x:x+20,y:y-60},
+    8:{x:x-8,y},9:{x:x+8,y},12:{x:x-40,y:y+80},13:{x:x+4,y:y+80}};
+  }
+  const result=personalReview(a,a.data.marks,30);
+  const b=personalReview(a,[3,17,21,26,27,41],30);
+  return [result.map(q=>q.status),b[1].status,b[4].status];
+ });
+ assert.deepEqual(checks,[['감속 확인','빠른 진입 가능성','가로 이동 우세','팔꿈치가 낮게 보임','정점 이후','한쪽 치우침 확인'],'늦은 진입 가능성','정점 이전']);
  await upload('one');await done();
  let result=await snap();console.log(engine.name(),result);
  assert(result.meta?.near&&result.meta.balls>=30&&result.marks[4]>=19&&result.marks[4]<=23&&result.apex!=null);
@@ -139,6 +153,12 @@ async function suite(engine){
  await p.click('#expertMode');assert(await p.isVisible('#pickPlayer'));
  await p.evaluate(()=>{const record=JSON.parse(JSON.stringify(snapshot()));restoreRecord(record)});
  await p.click('#simpleMode');assert.deepEqual(await snap(),result);
+ await p.evaluate(()=>{window.oldAnalysis=s.data;window.savedVideo=s.v;seek(s.n-3);$('rate').value='1';play()});
+ await p.waitForFunction(()=>s.v.ended&&!playing);
+ await p.click('#autoRetry');
+ await p.waitForFunction(()=>!busy&&s.data!==oldAnalysis&&!s.v.seeking);
+ assert.deepEqual(await snap(),result);
+ assert(await p.evaluate(()=>savedVideo===s.v&&!s.v.seeking&&frame(s,s.v.currentTime)===M(s)[4]));
  await upload('two');assert.equal(await p.locator('#playerChoices button').count(),2);
  await p.locator('#playerChoices button').nth(1).click();await done();
  assert.deepEqual((await snap()).marks,result.marks);assert.equal((await snap()).release,4);
