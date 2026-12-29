@@ -265,3 +265,13 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 #pairLab select{max-width:100%}
 #pairLab .note{line-height:1.6;margin:7px 0}
 #pairDelta:not(:empty){border-left:3px solid #9e3457;padding-left:14px}
+#autoBody .evidence{margin-top:14px;padding:12px;border:1px solid #3f3945;border-radius:12px}
+#autoBody .evidence summary{color:#f6b4c9;font-weight:600;cursor:pointer}
+#autoBody .phaseCoach .reviewFound{margin:8px 0 4px;color:#f7f4f6}
+#autoBody .phaseCoach .reviewTip{font-size:14px;line-height:1.55;word-break:keep-all}
+#jumpStrip:not([hidden]){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;padding:10px;background:#14141e}
+#jumpStrip button{font-size:14px;padding:9px 2px;min-width:0;min-height:46px;font-weight:700}
+#jumpStrip span{display:block;font-size:12px;color:#c8c7d4;font-variant-numeric:tabular-nums;margin-top:3px}
+#jumpStrip [aria-pressed=true]{background:#872844;border-color:#ef83a6}
+#jumpStrip [aria-pressed=true] span{color:#fff}
+@media(max-width:700px){#jumpStrip:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -54,7 +54,56 @@ function drawJointMetrics(){
  const p=P(s,s.f),k=s.data.hand;
  $('jointMetrics').textContent='팔꿈치 '+angle(p[k-4],p[k-2],p[k])+'   ·   왼 무릎 '+angle(p[8],p[10],p[12])+'   ·   오른 무릎 '+angle(p[9],p[11],p[13])+'   (2D 추정)';
 }
+function attackChart(a,frames){
+ const [stride,plant,take,draw,hit,land]=frames;
+ if(take==null||hit==null||land==null||!(take<hit&&hit<land))return false;
+ const lo=Math.max(0,frame(a,sec(a,stride??take)-.12)),hi=Math.min(a.n-1,frame(a,sec(a,land)+.38));
+ if(hi-lo>1800)return false;
+ const series=[];
+ for(let f=lo;f<=hi;f++){
+  const h=hip(P(a,f));if(!h)continue;
+  const near=[];
+  for(let i=Math.max(lo,f-2);i<=Math.min(hi,f+2);i++){
+   const v=hip(P(a,i));if(v)near.push(v.y);
+  }
+  series.push({f,y:near.sort((u,v)=>u-v)[near.length>>1],h:h.h});
+ }
+ const origin=series.find(q=>q.f===take);
+ if(!origin||series.length<5)return false;
+ const proxy=a.data.auto?.proxy;
+ $('graphHead').textContent='고관절 높이 변화';
+ $('graphUnit').textContent=(proxy?'상승 시작':'도약')+' 기준 · px';
+ $('graphNote').textContent='5프레임 중앙값 · 점선은 추정 · 그래프를 누르면 해당 시점으로 이동합니다.';
+ gc.clearRect(0,0,1000,200);
+ const x=f=>72+880*(sec(a,f)-sec(a,lo))/(sec(a,hi)-sec(a,lo));
+ const top=Math.max(1,...series.map(q=>origin.y-q.y)),base=Math.min(0,...series.map(q=>origin.y-q.y));
+ const y=q=>143-119*(origin.y-q.y-base)/(top-base);
+ for(const v of [base,(top+base)/2,top]){
+  const yy=y({y:origin.y-v});
+  line(gc,{x:72,y:yy},{x:952,y:yy},'#333743',1);text(gc,String(Math.round(v)),5,yy+6,'#a8afc4',20);
+ }
+ let last;
+ for(const q of series){
+  const u={x:x(q.f),y:y(q)};
+  if(last&&q.f-last.f===1)line(gc,last,u,q.f<=hit?'#76e6d5':'#c2c5dd',4,q.h||last.h);
+  last={...q,...u};
+ }
+ let prev=-100;
+ for(const [f,title,col] of [[take,proxy?'상승':'도약',white],[hit,'타격',pink],[land,proxy?'하강':'착지',white]]){
+  const u=x(f),v=series.find(q=>q.f===f);
+  line(gc,{x:u,y:12},{x:u,y:156},col,1,true);
+  if(v)dot(gc,{x:u,y:y(v)},6,col);
+  if(u-prev>67){text(gc,title,u-25,188,col,24);prev=u}
+ }
+ const cursor=x(a.f);if(cursor>=72&&cursor<=952)line(gc,{x:cursor,y:9},{x:cursor,y:155},'#ffcd66',3);
+ chartRange(72,952,sec(a,lo),sec(a,hi),t=>frame(a,t));
+ return true;
+}
 function relativeGraph(){
+ if(s.data.auto&&window.quickAnalyze?.simple()){
+  const frames=window.quickAnalyze.frames?.(s);
+  if(frames&&attackChart(s,frames))return;
+ }
  $('graphHead').textContent='고관절 상대 높이';
  $('graphUnit').textContent='영상 시점 (초) · 높이 변화 (px)';
  gc.clearRect(0,0,1000,200);

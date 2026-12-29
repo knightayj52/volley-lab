@@ -139,6 +139,101 @@ const Continuity=(()=>{
    p[hand]={...best.w,a:true,h:true,fit:true};
   }
  }
+ // Search for independent lower-leg evidence below the selected clothing.
+ // A candidate requires a moving light ankle patch, dark shoe below it,
+ // and moving calf pixels above. Leave gaps when the footwear is obscured.
+ function legs(img,bg,k,p,r,m,prev){
+  const {width:w,height:h,data}=img;
+  if(!m||!hip(p)||r*k<10||bg.length<4)return;
+  const R=r*k,X=m.x*k,Y=m.y*k,step=Math.max(1,Math.round(R/12)),hits=[];
+  function pixel(x,y,kind){
+   x=Math.round(x);y=Math.round(y);
+   if(x<0||x>=w||y<0||y>=h)return 0;
+   const i=(w*y+x)*4,a=data[i],b=data[i+1],c=data[i+2];
+   if(kind===0?Math.min(a,b,c)<131||Math.max(a,b,c)-Math.min(a,b,c)>56:kind===1?Math.max(a,b,c)>127:a<91||a<c*1.03||a<b)return 0;
+   let n=0;
+   for(const g of bg)if(Math.abs(g[i]-a)+Math.abs(g[i+1]-b)+Math.abs(g[i+2]-c)>70)n++;
+   return +(n>=3);
+  }
+  function area(x,y,kind){
+   let sum=0;
+   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)sum+=pixel(x+a*R*.1,y+b*R*.09,kind);
+   return sum/9;
+  }
+  for(let j=Math.round(1.55*R);j<=R*3.15;j+=step)for(let i=-Math.round(2.35*R);i<=2.35*R;i+=step){
+   const x=X+i,y=Y+j,D=Math.hypot(i,j)/R;
+   if(D<1.85||D>3.52)continue;
+   const sock=area(x,y-.1*R,0);
+   if(sock<.55)continue;
+   const shoe=Math.max(...[-.13,0,.13].map(dx=>area(x+dx*R,y+.24*R,1)));
+   if(shoe<.33)continue;
+   let best;
+   for(let z=-10;z<=10;z++){
+    const dx=Math.sin(z*.11),dy=Math.cos(z*.11);
+    const u=x-dx*R*1.17,v=y-dy*R*1.17;
+    if(v<Y+.42*R||Math.hypot(u-X,v-Y)>2.03*R)continue;
+    const calf=[.5,.74,.95,1.14].reduce((n,t)=>n+area(x-dx*t*R,y-dy*t*R,2),0)/4;
+    if(calf<.28)continue;
+    const cost=Math.abs(D-2.55)*.28+Math.abs(Math.hypot(u-X,v-Y)/R-1.35)*.28;
+    const score=sock+shoe+calf*1.6-cost;
+    if(!best||score>best.score)best={x:x/k,y:y/k,u:u/k,v:v/k,score};
+   }
+   if(best)hits.push(best);
+  }
+  hits.sort((a,b)=>b.score-a.score);
+  const picks=[];
+  for(const q of hits){
+   if(q.score<2.04||picks.some(v=>distance(q,v)<.55*r))continue;
+   picks.push(q);if(picks.length===2)break;
+  }
+  const slots=[12,13];
+  for(const q of picks){
+   const cost=j=>distance(q,p[j]||p[j-4])+(prev?.[j]?.sole?distance(q,prev[j])*.6:0);
+   slots.sort((a,b)=>cost(a)-cost(b));
+   const j=slots.shift();
+   p[j]={x:q.x,y:q.y,h:true,a:true,sole:true};
+   p[j-2]={x:q.u,y:q.v,h:true,a:true,sole:true};
+  }
+ }
+ function refine(out,keys,alt,r,hand,trace){
+  const copy=(q,x,y)=>({...q,x:+x.toFixed(2),y:+y.toFixed(2),h:true,a:true});
+  const contact=out[alt.hit];
+  for(const f of keys){
+   const p=out[f],m=trace[f];
+   if(!p[1]||f<alt.take-3||f>alt.land+3)continue;
+   const h=hip(p);
+   if(h&&!m.h&&p[8].h&&p[9].h){
+    const dx=clamp(m.x-h.x,-.7*r,.7*r)*.75,dy=clamp(m.y-h.y,-.55*r,.55*r)*.55;
+    for(const i of [8,9])p[i]=copy(p[i],p[i].x+dx,p[i].y+dy);
+   }
+   for(const j of [6,7,12,13]){
+    const w=p[j],el=p[j-2],root=p[j-4];
+    if(!w?.h||!root||!el||w.fit||w.sole)continue;
+    const bad=distance(w,el)>r*1.68||distance(el,root)>r*1.8||distance(el,root)<r*.29;
+    if(bad||j>=12&&f>=alt.take&&f<=alt.land&&(!w.agreed||p[25-j]?.sole)){
+     delete p[j];delete p[j-2];
+    }
+   }
+   if(f===alt.hit&&contact?.[hand]?.fit){
+    // A fit represents the striking side only. Suppress a second wrist on top of the same limb.
+    const other=13-hand;
+    if(p[other]&&distance(p[other],p[hand])<r*.6){delete p[other];delete p[other-2]}
+   }
+  }
+  // Only bridge short interior gaps between independent observations.
+  for(const j of [12,13])for(const f of keys){
+   const p=out[f];
+   if(f<alt.take||f>alt.land||!p[j-4]||p[j])continue;
+   let l=f-1,u=f+1;
+   while(out[l]&&!out[l][j])l--;while(out[u]&&!out[u][j])u++;
+   if(!(out[l]?.[j]?.sole&&out[u]?.[j]?.sole)||u-l>5||distance(out[l][j],out[u][j])>r*1.9)continue;
+   const t=(f-l)/(u-l);
+   for(const i of [j,j-2]){
+    const a=out[l][i],b=out[u][i];
+    p[i]=copy({filled:true},a.x+t*(b.x-a.x),a.y+t*(b.y-a.y));
+   }
+  }
+ }
  async function recover(a,meta,trace,anchor,crop,move,notify,readArm,fit){
   const r=anchor.radius,alt=meta.proxy;
   bridge(trace,r,a.data.fps);
@@ -185,7 +280,7 @@ const Continuity=(()=>{
     if(close&&!spot.h&&f>=alt.take-lead&&f<=alt.land+Math.round(.14*a.data.fps)){
      const groups=[[q],...[[6.6,-.14],[8,-.18]].map(([size,offset])=>crop(spot.x,spot.y+r*offset,r*size).map(b=>b.points))];
      vote(dst,groups,r,spot);
-     if(alt.hit!=null&&Math.abs(f-alt.hit)<=Math.ceil(.06*a.data.fps))fit(dst,r,a.data.hand);
+     if(f>=alt.take-3)fit(dst,r,a.data.hand,spot,out[f-1],alt.hit!=null&&Math.abs(f-alt.hit)<=Math.ceil(.06*a.data.fps));
     }
     direct++;
    }
@@ -227,6 +322,7 @@ const Continuity=(()=>{
     }
    }
   }
+  refine(out,keys,alt,r,a.data.hand,trace);
   for(const [f,p] of Object.entries(out))a.data.points[f]=p;
   for(const [f,p] of Object.entries(a.data.points))if(!out[f]&&+f>keys[0]&&+f<keys.at(-1)){
    for(let j=1;j<=13;j++)delete p[j];
@@ -236,5 +332,93 @@ const Continuity=(()=>{
   meta.frames=Object.values(a.data.points).filter(p=>p[1]&&!p[1].filled).length;
   meta.filled=Object.values(a.data.points).filter(p=>p[1]?.filled).length;
  }
- return {kit,distance,recover,armRegion,reach,vote};
+ // Check reach against actual moving contours in original source coordinates.
+ // Never use the position of a second person to complete an invisible chain.
+ async function swing(a,meta,r,read){
+  const z=meta.proxy,track=a.data.track,k=a.data.hand;
+  if(!track||z?.hit==null||!track[z.take]||!track[z.land])return;
+  const dir=Math.sign(track[z.land].x-track[z.take].x);
+  if(!dir||Math.abs(track[z.land].x-track[z.take].x)<r)return;
+
+  const lo=Math.max(0,z.take-2),hi=Math.min(a.n-1,z.land+3);
+  const put=(x,y)=>({x:+x.toFixed(1),y:+y.toFixed(1),a:true,h:true,filled:true});
+  for(let f=lo;f<=hi;f++){
+   const p=P(a,f),m=track[f];
+   if(!p[1]||!m||!p[2]||!p[3])continue;
+   const dt=sec(a,f)-sec(a,z.hit);
+   const image=await read(f,m),{data,width:w,height:h}=image;
+   const offset=(x,y)=>4*(Math.round(y)*w+Math.round(x));
+   const foreground=(x,y)=>{
+    if(x<image.left+1||x>=image.left+w-1||y<image.top+1||y>=image.top+h-1)return 0;
+    const i=offset(x-image.left,y-image.top),R=data[i],G=data[i+1],B=data[i+2];
+    if(!(R>101&&G>72&&R>B*1.035&&R>G&&G>B*.8))return 0;
+    const bg=image.background;
+    const n=(Math.floor(y*image.scale)*image.smallWidth+Math.floor(x*image.scale))*4;
+    return +(bg.filter(g=>Math.abs(g[n]-R)+Math.abs(g[n+1]-G)+Math.abs(g[n+2]-B)>67).length>=3);
+   };
+   function strength(x,y){
+    let n=0;
+    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)n+=foreground(x+i*r*.09,y+j*r*.09);
+    return n/9;
+   }
+   // A dark foreground jersey does not support an exposed shin.
+   for(const j of [12,13]){
+    const u=p[j-2],v=p[j];if(!u||!v||!v.h)continue;
+    const len=distance(m,v)/r;
+    const rel=(v.x-m.x)*dir/r;
+    const sample=[0,.17,.34,.51].reduce((n,t)=>n+strength(u.x+(v.x-u.x)*t,u.y+(v.y-u.y)*t),0)/4;
+    if(len<1.78||len>3.61||sample<.10||f<=z.take+1&&rel>.58||f>z.hit+1&&rel<-.48){
+     delete p[j];delete p[j-2];
+    }
+   }
+   if(m.rear&&dt<-.07&&p[k]?.h&&distance(p[k],m.rear)>r*1.35){
+    const other=13-k;
+    if(!p[other]||!p[other].agreed){
+     p[other]=p[k];p[other-2]=p[k-2];
+    }
+    delete p[k];delete p[k-2];
+   }
+   // The forearm may be folded behind the head. In that case display only
+   // the observed rear patch and never manufacture an elbow angle.
+   if(dt>.12){
+    for(const j of [6,7]){
+     if(p[j]?.h&&((p[j].x-m.x)*dir<-.62*r||distance(p[j],p[j-4])<.4*r)){delete p[j];delete p[j-2]}
+    }
+   }
+   if(dt<-.16||dt>.145||!P(a,z.hit)[k]?.fit)continue;
+   if(f===z.hit)continue;
+   const head=p[1],slope=Math.max(-1.25,Math.min(1.95,dt*13+.36));
+   const secondary=13-k;
+   if(dt>0&&p[k]?.h&&(p[k].x-m.x)*dir<-r*.5){delete p[k];delete p[k-2]}
+   let best;
+   for(const sh of [p[k-4],p[secondary-4]])for(let i=-10;i<=10;i++)for(let bend=-6;bend<=6;bend++){
+    const theta=slope+i*.077,b=bend*.17;
+    const u=put(sh.x+dir*r*.91*Math.sin(theta-b/2),sh.y-r*.91*Math.cos(theta-b/2));
+    const v=put(u.x+dir*r*.96*Math.sin(theta+b/2),u.y-r*.96*Math.cos(theta+b/2));
+    if(v.x<1||v.x>image.left+w-2||v.y<1||v.y>image.top+h-2||u.x<0||u.x>image.left+w-1||u.y<0||u.y>image.top+h-1)continue;
+    if(distance(u,head)<.44*r||distance(v,head)<.45*r)continue;
+    const sample=(a,b)=>[.25,.5,.75,1].reduce((n,t)=>n+strength(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t),0)/4;
+    const arm=sample(sh,u),fore=sample(u,v);
+    if(arm<.1||fore<.38||v.x>a.v.videoWidth||v.y>a.v.videoHeight||u.x>a.v.videoWidth||u.y>a.v.videoHeight)continue;
+    const score=arm+fore-.014*Math.abs(i)-.019*Math.abs(bend);
+    if(!best||score>best.score)best={u,v,score};
+   }
+   if(best&&best.score>.78){
+    p[k-2]=best.u;p[k]=best.v;
+   }
+  }
+ }
+
+ async function polish(a,meta,anchor,background,small,seekFrame){
+  if(!a.data.track||anchor.radius>330)return;
+  const v=a.v,r=anchor.radius,tile=document.createElement('canvas'),ctx=tile.getContext('2d',{willReadFrequently:true});
+  tile.width=tile.height=Math.ceil(r*12);
+  await swing(a,meta,r,async(f,m)=>{
+   await seekFrame(f);
+   const left=Math.floor(m.x-r*6),top=Math.floor(m.y-r*7),d=tile.width;
+   ctx.clearRect(0,0,d,d);ctx.drawImage(v,left,top,d,d,0,0,d,d);
+   return {data:ctx.getImageData(0,0,d,d).data,width:d,height:d,left,top,background,scale:small.k,smallWidth:small.node.width};
+  });
+ }
+ return {kit,distance,recover,armRegion,reach,vote,legs,polish};
 })();

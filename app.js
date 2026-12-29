@@ -54,10 +54,78 @@ function cameraCenter(a){
  }
  return null;
 }
-function view(a,X,W){let p=P(a,a.f),v=a.v,h=cameraCenter(a),z=zoom&&h?2.25:1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
+// Keep the court visible in the overview. In slow motion frame the athlete,
+// using the median apparent size rather than a fixed zoom for every clip.
+function reviewScale(a,W,film){
+ const v=a.v,base=Math.min(W/v.videoWidth,C.height/v.videoHeight);
+ if(!a.data.auto||!isAttack(a.i)||cmp())return zoom?2.25:1;
+ if(!zoom)return film?Math.min(1.95,Math.max(1,W/v.videoWidth/base)):1;
+ const heights=[];
+ for(let f=Math.max(0,a.f-8);f<=Math.min(a.n-1,a.f+8);f++){
+  const p=P(a,f),h=hip(p);
+  if(p[1]&&h&&h.y>p[1].y)heights.push(h.y-p[1].y);
+ }
+ if(!heights.length)return 2.25;
+ const unit=heights.sort((l,r)=>l-r)[heights.length>>1];
+ return clamp(C.height/(4.32*unit*base),1,5);
+}
+function cleanOverlay(a,pt,X,W,overview){
+ const f=a.f,p=P(a,f),k=a.data.hand,alt=a.data.auto.proxy;
+ const hit=alt?.hit??M(a)[4],take=alt?.take??M(a)[2],land=alt?.land??M(a)[5];
+ const lead=Math.round(.45*a.data.fps);
+ const trace=(fn,color,lo,width)=>{
+  for(let j=lo+1;j<=f;j++){
+   const l=fn(P(a,j-1)),u=fn(P(a,j));
+   if(!l||!u||Math.hypot(l.x-u.x,l.y-u.y)>(color===pink?.044:.095)*a.v.videoHeight)continue;
+   line(ctx,pt(l),pt(u),color,width,l.h||u.h);
+  }
+ };
+ const tag=(q,label,color)=>{
+  const v=pt(q),w=label.length*23+24;
+  const x=v.x>X+W*.55?v.x-w-32:v.x+32,y=clamp(v.y-54,10,C.height-54);
+  if(x<X||x+w>X+W)return;
+  ctx.fillStyle='#0d1019ec';ctx.fillRect(x,y,w,39);text(ctx,label,x+12,y+27,color,22);
+ };
+ ctx.shadowColor='#0c0c16';ctx.shadowBlur=3;
+ if(overview){
+  if(p[1]){
+   const u=pt(p[1]),x=clamp(u.x-59,X+8,X+W-128),y=clamp(u.y-86,8,C.height-48);
+   ctx.fillStyle='#982443';ctx.fillRect(x,y,118,40);text(ctx,'공격자',x+22,y+28,white,23);
+   line(ctx,{x:x+59,y:y+40},{x:u.x,y:u.y-14},pink,2);
+  }
+ }else{
+  trace(hip,'#65e1d2',Math.max(0,f-lead),3);
+  trace(t=>t[k],pink,Math.max(0,f-Math.ceil(.15*a.data.fps)),2);
+  for(const [i,j] of edges){
+   const u=p[i],v=p[j];if(!u||!v)continue;
+   const color=(j===k||j===k-2)?pink:'#f4f5ff';
+   line(ctx,pt(u),pt(v),color,3,u.h||v.h);
+  }
+  for(let i=1;i<=13;i++)if(p[i]){
+   const u=pt(p[i]);dot(ctx,u,i===1?9:6,'#141726');dot(ctx,u,i===1?6:4,i===k||i===k-2?pink:i===8||i===9?green:white);
+  }
+  const rear=a.data.track?.[f]?.rear;
+  if(rear&&f<hit&&f>=take&&!p[k]?.fit){
+   if(!p[k]&&p[k-4])line(ctx,pt(p[k-4]),pt(rear),pink,3,true);
+   dot(ctx,pt(rear),7,pink);
+  }
+ }
+ if(hit==null||f<=hit+Math.round(.18*a.data.fps))trace(t=>t[0],yellow,Math.max(0,f-Math.round(.24*a.data.fps)),3);
+ if(p[0]&&(hit==null||f<=hit+Math.round(.18*a.data.fps))){
+  const q=pt(p[0]);ctx.strokeStyle=yellow;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,overview?12:20,0,Math.PI*2);ctx.stroke();
+  if(f===hit&&!overview)tag(p[0],'타격 추정',yellow);
+ }
+ ctx.shadowBlur=0;
+}
+function view(a,X,W,film=false){let p=P(a,a.f),v=a.v,h=cameraCenter(a),z=h?reviewScale(a,W,film):1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
+if(h&&zoom&&a.data.auto&&isAttack(a.i)&&!cmp()&&k>C.height)dy=clamp(dy+C.height*.058,C.height-k,0);
 let pt=q=>q&&({x:q.x*scale+dx+X,y:q.y*scale+dy});a.unmap=(x,y)=>({x:(x-X-dx)/scale,y:(y-dy)/scale});
 ctx.save();ctx.beginPath();ctx.rect(X,0,W,C.height);ctx.clip();ctx.drawImage(v,X+dx,dy,w,k);if(a.anchor&&a.anchor.f===a.f&&!P(a,a.f)[1]&&!playing&&showOverlays){const hit=pt(a.anchor);dot(ctx,hit,13,'#42edc8');dot(ctx,hit,6,'#13151c')}
 if(!showOverlays){ctx.restore();return}
+if(isAttack(a.i)&&a.data.auto&&(film||window.quickAnalyze?.simple())&&!cmp()&&rec?.state!=='recording'){
+ cleanOverlay(a,pt,X,W,film&&!zoom);
+ ctx.restore();return;
+}
 let o=isAttack(a.i)?{}:flight(a),b=o.b;
 if(b){let t=pt(b.px(target));if(!isAttack(a.i)){line(ctx,{x:t.x-12,y:t.y},{x:t.x+12,y:t.y},pink,3),line(ctx,{x:t.x,y:t.y-12},{x:t.x,y:t.y+12},pink,3);text(ctx,'목표',t.x+14,t.y+5,pink,17)}
 if(!isAttack(a.i)&&o.ideal)for(let f=o.l+1;f<=o.r;f++){let p0=pt(b.px(o.ideal(f-1))),p1=pt(b.px(o.ideal(f)));line(ctx,p0,{x:p0.x+.63*(p1.x-p0.x),y:p0.y+.63*(p1.y-p0.y)},pink,3)}}

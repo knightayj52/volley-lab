@@ -121,6 +121,10 @@
   }
   segment(a.v.duration<=12?0:left,a.v.duration<=12?a.v.duration:right,false);
   segment(left,right,true);
+  if(review&&review.frames[4]!=null){
+   const t0=t(review.frames[4]);
+   segment(Math.max(left,t0-.66),Math.min(right,t0+.55),false);
+  }
   sequence.push({f:center,ms:3400,summary:true});
   if(sequence.length>4000)throw Error('long');
   const spanText=(i,j)=>span(a,i,j)?span(a,i,j).toFixed(2)+'초':'—';
@@ -154,11 +158,20 @@
   rect(24,80,672,504,'#06070a');
   zoom=!!(attack&&(slow||summary)&&cameraCenter(a));
   if(C.width!==960||C.height!==720){C.width=960;C.height=720;}
-  ctx.fillStyle='#06070a';ctx.fillRect(0,0,960,720);view(a,0,960);
+  ctx.fillStyle='#06070a';ctx.fillRect(0,0,960,720);view(a,0,960,true);
   c.drawImage(C,24,80,672,504);
   rect(24,584,672,5,'#392431');rect(24,584,672*ratio,5,accent);
   label(fmt(sec(a,f))+'   /   F'+(f+1),28,621,20,muted);
   label(summary?'분석 요약':hold?'정지 해설':slow?'0.25×   느린 화면':'1×   전체 흐름',518,621,21,accent,700,172);
+  if(review){
+   const i=row?review.rows.findIndex(q=>q.name===row.name):summary?2:-1;
+   const [title,fact,tip]=i>=0?courtCue(a,review,i):['공격자의 움직임을 따라가세요','도움닫기부터 착지까지 한 번에 봅니다.','다음 느린 화면에서 여섯 단계를 확인하세요.'];
+   label(summary?'다음 연습':row?'0'+(i+1)+'  '+row.name:'전체 동작',30,668,25,accent,750,154);
+   label(title,200,668,27,white,750,486);
+   wrap(fact,711,24,muted,2);wrap(tip,780,24,white,2);
+   label('●  공',32,833,18,'#ffd36b');label('●  고관절 경로',135,833,18,ice);
+   label('●  타격 손목',326,833,18,accent);label('┄  가림 추정',518,833,18,muted);
+  }else{
   const stage=row?row.name+'  ·  '+(row.check?.status??row.basis):summary?'핵심 기록':slow?'동작 준비':'동작 흐름';
   label(stage,32,668,30,white,750);
   const first=review?.checks.find(q=>q.tip);
@@ -170,15 +183,16 @@
   else if(row)label(row.basis,32,827,19,accent);
   else if(a.data.track)label('민트 · 유니폼 경로   /   점선 · 가림 추정',32,827,19,ice);
   else if(review)label('영상 측정 가능 항목   '+review.checks.filter(q=>q.tip).length+' / 6',32,827,19,ice);
+  }
   metrics.forEach(([k,v],i)=>{
    const x=24+226*i;rect(x,847,218,94,'#21212e');
    label(k,x+13,879,19,muted,600,192);label(v,x+13,923,30,ice);
   });
-  graph();
+  if(!review||!attackChart(a,review.frames))graph();
   label($('graphHead').textContent,27,981,22);
   label($('graphUnit').textContent,332,981,17,muted,500,360);
   c.drawImage(G,22,992,676,135);
-  label(attack?(a.data.auto?.proxy?'그래프  파랑 · 골반   노랑 · 머리   /   점선 관절은 추정':'파랑 · 관절과 골반    분홍 · 손목    점선 · 추정 또는 가림'):o.ideal?'흰 점선 · 기준 포물선    공 지름 21cm 기준':'공의 화면 높이 변화 · 미터 기준 정확도 보류',26,1145,18,muted);
+  label(attack?(review?(a.data.auto?.proxy?'머리 움직임 기준 · 실제 체공시간과 다를 수 있습니다.':'도약부터 착지까지 · 원본 시간 기준'):'파랑 · 관절과 골반    분홍 · 손목    점선 · 추정 또는 가림'):o.ideal?'흰 점선 · 기준 포물선    공 지름 21cm 기준':'공의 화면 높이 변화 · 미터 기준 정확도 보류',26,1145,18,muted);
   label('단일 카메라 추정치   /   빈 구간은 측정 불가',26,1180,19,accent);
  }
  async function render(a){

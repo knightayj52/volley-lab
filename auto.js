@@ -9,6 +9,7 @@ window.quickAnalyze=(()=>{
   $('simpleMode').setAttribute('aria-pressed',String(on));
   $('expertMode').setAttribute('aria-pressed',String(!on));
   if(on&&!isAttack(idx))tab(2);
+  if(on&&s.data.auto&&s.n)zoom=true;
   refresh();
  }
  let current,selected,shown;
@@ -23,10 +24,12 @@ window.quickAnalyze=(()=>{
   }
   if(shown===row)return;
   shown=row;box.hidden=!row;
-  if(row)box.replaceChildren(tag('b',row.name+' · '+row.label+'  '+row.basis),tag('div',[row.detail,row.tip].filter(Boolean).join(' ')));
+  Array.from($('jumpStrip').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(!!row&&info.rows[i]===row)));
+  if(row){const [title,fact,tip]=courtCue(s,info,info.rows.indexOf(row));box.replaceChildren(tag('b',row.name+' · '+row.label+'　'+title),tag('div',fact+' '+tip))}
  }
  function render(){
   current=selected=null;
+  const strip=$('jumpStrip');strip.replaceChildren();strip.hidden=true;
   if(!simple)return;
   document.body.classList.toggle('waitingVideo',!s.n);
   const a=s,meta=a.data.auto;
@@ -43,8 +46,9 @@ window.quickAnalyze=(()=>{
   }
   if(a.issue)line(a.detail);
   if(!meta){if(!a.issue)line('기존 기록은 그대로 유지됩니다. 상세 리포트나 전문가 모드에서 확인하세요.');return}
-  line('선수 감지 '+meta.frames+' / '+a.n+' 프레임'+(meta.filled?' · 보간 '+meta.filled+'프레임':'')+' · 공 후보 '+meta.balls+' 프레임'+(meta.jumps>1?' · 점프 '+meta.jumps+'회 중 대표 장면':'') ,'small');
-  if(a.data.track)line('유니폼으로 재확인한 자세 '+(meta.recovered||0)+'프레임 · 민트색은 옷 위치, 점선은 가림 추정입니다.','small');
+  const evidence=tag('details','','evidence'),more=(str)=>evidence.append(tag('small',str));evidence.append(tag('summary','측정값 · 선수 감지 '+meta.frames+' / '+a.n+' 프레임'));
+  more('선수 감지 '+meta.frames+' / '+a.n+' 프레임'+(meta.filled?' · 보간 '+meta.filled+'프레임':'')+' · 공 후보 '+meta.balls+' 프레임'+(meta.jumps>1?' · 점프 '+meta.jumps+'회 중 대표 장면':'') ,'small');
+  if(a.data.track)more('유니폼으로 재확인한 자세 '+(meta.recovered||0)+'프레임 · 민트색은 옷 위치, 점선은 가림 추정입니다.','small');
   const hit=M(a)[4],m=spikeReview.metrics(a),c=Lab.chain(a),t=Lab.timing(a),r=strike(a);
   const grid=tag('div','','stats'),links=tag('div','','tools');
   function stat(k,v){
@@ -59,18 +63,18 @@ window.quickAnalyze=(()=>{
   const review=attackReview(a);
   if(review)current={clip:a,data:a.data,review};
   if(review)for(const [label,value] of review.intervals)stat(label,value);
-  if(review?.joints?.turn)line('도움닫기 후반 → 발 디딤 · 회전 변화량 '+review.joints.turn+' (단일 영상의 깊이 추정).');
+  if(review?.joints?.turn)more('도움닫기 후반 → 발 디딤 · 회전 변화량 '+review.joints.turn+' (단일 영상의 깊이 추정).');
   if(review?.joints?.knee)stat('디딤 무릎 · '+review.joints.kneeNote,review.joints.knee);
   if(review?.joints?.elbow)stat(review.joints.fit?'팔꿈치 · 윤곽 추정':'타격 팔꿈치 · 2D',review.joints.elbow);
   else stat('팔꿈치 각도',m.elbow);
-  if(review?.joints?.kneeNote?.includes('가림'))line('다리가 겹칠 때 몇 픽셀의 차이로 무릎 내각이 크게 달라집니다. 양쪽 수치로 좌우 불균형을 판단하지 마세요.','small');
+  if(review?.joints?.kneeNote?.includes('가림'))more('다리가 겹칠 때 몇 픽셀의 차이로 무릎 내각이 크게 달라집니다. 양쪽 수치로 좌우 불균형을 판단하지 마세요.','small');
   stat('골반 상승폭',m.rise);
   if(c.depth&&c.max!=null)stat('어깨 · 골반 각도 차이',c.max+'°');
   if(meta.near){stat('화면상 공 속도',r.speed);stat('비행각',r.angle)}
   if(t.jump!=null)stat('릴리스 → 도약',t.jump+' ms');
   const alt=meta.proxy;
-  if(alt)line('발이 가려져 머리 움직임으로 도약과 착지 구간을 추정했습니다. 실제 체공시간과 다를 수 있습니다.','small');
-  body.append(grid);
+  if(alt)more('발이 가려져 머리 움직임으로 도약과 착지 구간을 추정했습니다. 실제 체공시간과 다를 수 있습니다.','small');
+  evidence.append(grid);
   jump('토스 후보',meta.set);jump('릴리스',a.data.release);jump('공 정점',a.data.apex);
   if(alt)jump('머리 정점',alt.peak);else jump('골반 정점',m.peak);
   if(!review)M(a).forEach((f,i)=>jump(i===4?'타격 후보':spike[i][0],f));
@@ -86,26 +90,30 @@ window.quickAnalyze=(()=>{
    body.append(replay);
   }
   if(review){
+   strip.hidden=false;
    line('내 동작 분석 · '+review.checks.filter(c=>c.tip).length+' / 6개 관찰'+(a.data.auto?.proxy?' · 대체 지표 포함':''),'h3');
-   line('시각을 누르면 해당 장면으로 이동합니다. 고정 카메라의 화면상 변화이며 비교 기준은 연습용 추정치입니다.','small');
+   line('단계를 누르면 장면이 멈춥니다. 점선은 가림 추정입니다.','small');
    for(const [i,row] of review.rows.entries()){
     const card=tag('div','','phaseCoach');
     const b=tag('button','0'+(i+1)+'  '+row.name+'  ·  '+row.label,'stepLink');
     b.disabled=row.f==null;
     b.onclick=()=>{stop();zoom=true;selected=row;seek(row.f);$('stage').scrollIntoView({block:'start'})};
-    card.append(b,tag('small',row.basis),tag('b',row.check.name+' · '+row.check.status,row.tip?'reviewFound':'reviewGap'),tag('p',row.detail));
-    if(row.tip)card.append(tag('p',row.tip,'reviewTip'));
+    const [title,fact,tip]=courtCue(a,review,i);
+    const short=tag('button',row.name);short.append(tag('span',row.label));short.disabled=b.disabled;short.onclick=b.onclick;
+    strip.append(short);
+    card.append(b,tag('b',title,'reviewFound'),tag('p',tip,'reviewTip'));
+    more(row.name+' · '+row.basis+' / '+row.detail);
     body.append(card);
    }
   }
-  body.append(links);
+  body.append(links);body.append(evidence);
   if(hit!=null){
    line((a.data.hand===7?'오른팔':'왼팔')+' 기준 · '+(meta.near?'공과 손목이 가까워진 순간입니다. 실제 접촉은 영상에서 확인하세요.':'공 접촉을 확인하지 못해 손목 최고점을 타격 후보로 표시했습니다.'));
-   if(meta.near&&r.offset)line('공 중심은 타격 어깨 기준 '+r.offset+'입니다.');
+   if(meta.near&&r.offset)more('공 중심은 타격 어깨 기준 '+r.offset+'입니다.');
   }else if(alt){
-   line(alt.hit!=null?'공이 내려오다가 방향이 바뀌는 순간을 타격 후보로 잡았습니다. 손과 공의 접촉은 확인되지 않았습니다.':'공의 하강 구간에서 머리가 올라가는 동작이 보입니다. 타격 시점은 확인되지 않았습니다.');
-   line('선수가 겹친 구간의 관절은 점선으로 표시하거나 생략했습니다. 실제 체공시간과 팔꿈치 각도는 보류합니다.','small');
-  }else if(meta.set!=null)line('두 손에서 공이 위로 멀어지는 장면입니다. 백토스 목표와 두 영상 비교는 전문가 모드에서 확인하세요.');
+   more(alt.hit!=null?'공이 내려오다가 방향이 바뀌는 순간을 타격 후보로 잡았습니다. 손과 공의 접촉은 확인되지 않았습니다.':'공의 하강 구간에서 머리가 올라가는 동작이 보입니다. 타격 시점은 확인되지 않았습니다.');
+   more('선수가 겹친 구간의 관절은 점선으로 표시하거나 생략했습니다. 머리 높이로 추정한 시간은 실제 체공시간과 다를 수 있습니다.','small');
+  }else if(meta.set!=null)more('두 손에서 공이 위로 멀어지는 장면입니다. 백토스 목표와 두 영상 비교는 전문가 모드에서 확인하세요.');
   else line('도약부터 착지까지 이어지는 공격을 확인하지 못했습니다. 선수의 몸 전체가 보이고 카메라가 고정된 장면에서 더 잘 동작합니다.');
   if(meta.frames<a.n*.65)line('선수 추적이 끊긴 구간이 있습니다. 선수들이 겹치지 않는 짧은 장면으로 다시 시도해 보세요.');
   if(!meta.balls)line('공의 경로를 구분하기 어려워 공 관련 수치는 생략했습니다.','small');
@@ -190,7 +198,7 @@ window.quickAnalyze=(()=>{
    const frames=[],balls=[];
    let chosen,at=-1;
    const tile=document.createElement('canvas');tile.width=tile.height=352;
-   const tileCtx=tile.getContext('2d');
+   const tileCtx=tile.getContext('2d',{willReadFrequently:true});
    function crop(x,y,side,trim=false){
     const l=x-side/2,t=y-side/2;
     tileCtx.fillStyle='#333';tileCtx.fillRect(0,0,352,352);
@@ -327,10 +335,13 @@ window.quickAnalyze=(()=>{
     await Continuity.recover(draft,meta,trace,target,crop,async f=>{check();await scanAt(f);check()},f=>{progress.value=(f+1)/a.n},(q,dir,r)=>{
      small.ctx.drawImage(v,0,0,W,H);
      return Continuity.armRegion(small.ctx.getImageData(0,0,W,H),background,small.k,q,dir,r);
-    },(p,r,hand)=>{
+    },(p,r,hand,spot,prev,near)=>{
      small.ctx.drawImage(v,0,0,W,H);
-     Continuity.reach(small.ctx.getImageData(0,0,W,H),background,small.k,p,r,hand);
+     const pixels=small.ctx.getImageData(0,0,W,H);
+     if(near)Continuity.reach(pixels,background,small.k,p,r,hand);
+     Continuity.legs(pixels,background,small.k,p,r,spot,prev);
     });
+    await Continuity.polish(draft,meta,target,background,small,async f=>{check();await scanAt(f);check()});
    }
    const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.proxy?.peak??M(draft)[2]??meta.set??at;
    await scanAt(resultFrame);check();
@@ -361,7 +372,7 @@ window.quickAnalyze=(()=>{
  $('autoReport').onclick=openReport;
  $('empty').addEventListener('click',e=>{if(simple&&!s.n&&!e.target.closest('button,label,input'))$('file').click()});
  document.body.classList.add('simple');render();
- return {open:a=>run(a),expert:()=>mode(false),simple:()=>simple,render,cue};
+ return {open:a=>run(a),expert:()=>mode(false),simple:()=>simple,frames:a=>current?.clip===a?current.review?.frames:null,render,cue};
 })();
 draw();
 
