@@ -19,6 +19,20 @@
   $('scanToss').disabled=!s.n;
   $('applyNet').hidden=!s.netCandidate;
   $('tossStatus').textContent=(s.issue||s.tossNote||'영상을 연 뒤 세터와 공 추적을 누르세요.')+' '+(basis(s)?'기준점 세 곳과 단계별 후보를 확인하세요.':s.netCandidate?'안테나 후보를 찾았습니다. 확인 후 적용하세요.':'거리와 정확도는 안테나와 네트 기준점 세 곳이 필요합니다.');
+  const tips=$('tossTips');
+  if((idx===0||idx===1)&&has){
+   const key=JSON.stringify([M(s),M(s).map(f=>f==null?null:P(s,f)),s.data.fps]);
+   if(tips.renderKey!==key){
+    tips.renderKey=key;tips.replaceChildren();
+    for(const q of tossRows(s).filter(row=>row.f!=null)){
+     const button=document.createElement('button'),line=document.createElement('p');
+     button.textContent=q.name+' · '+sec(s,q.f).toFixed(2)+'초';
+     button.onclick=()=>{if(!busy){stop();seek(q.f)}};
+     line.className='note';line.textContent=q.detail+' '+q.tip;
+     tips.append(button,line);
+    }
+   }
+  }else if(tips.renderKey){tips.renderKey=null;tips.replaceChildren()}
   $('movieTools').hidden=!has;
   $('openToss').hidden=!quickAnalyze.simple();
   $('tossHelp').hidden=idx!==0&&idx!==1;
@@ -55,9 +69,35 @@
   const data=samples.map(q=>q.data);
   return new Blob([ftyp,int(data.reduce((n,q)=>n+q.length,8)),str('mdat'),...data,moov],{type:'video/mp4'});
  }
+ function tossRows(a){
+  const m=M(a),[step,load,start,back,end]=m;
+  const span=(l,r)=>l!=null&&r!=null&&r>l?(sec(a,r)-sec(a,l)).toFixed(2)+'초':null;
+  const width=f=>{const p=P(a,f);return trusted(p[12])&&trusted(p[13])?Math.round(Math.abs(p[12].x-p[13].x)):null};
+  const rows=toss.map(([name,,tip],i)=>({name,tip,f:m[i],detail:'장면별 연습 포인트',basis:'영상 기준 추정'}));
+  const put=(i,detail,tip)=>Object.assign(rows[i],{detail,tip});
+  if(span(step,load)&&width(step)!=null&&width(load)!=null)
+   put(0,'준비까지 '+span(step,load)+' 동안 발목 가로 간격이 '+width(step)+' → '+width(load)+'px로 바뀌었습니다.',width(step)>width(load)?'두 발을 모은 뒤 몸이 공 아래에서 멈추는지 확인하세요.':'마지막 이동 후 양발이 공 아래를 받치는지 확인하세요.');
+  if(span(load,start)){
+   const h=hip(P(a,load)),k=hip(P(a,start));
+   if(trusted(h)&&trusted(k))put(1,'릴리스까지 '+span(load,start)+' 동안 골반이 화면에서 '+(h.y>k.y?'위로 ':'아래로 ')+Math.abs(Math.round(h.y-k.y))+'px 이동했습니다.',h.y>k.y?'골반이 올라가는 흐름과 손을 펴는 동작이 이어지는지 비교하세요.':'공을 보낼 때 다리 펴기가 늦지 않는지 확인하세요.');
+  }
+  if(span(start,end)){
+   const ball=P(a,start)[0],h=hip(P(a,start));
+   if(ball&&trusted(h)){
+    const dx=Math.round(ball.x-h.x);
+    put(2,'릴리스 때 공 중심은 골반 중점에서 가로로 '+Math.abs(dx)+'px 떨어져 있습니다.','다음 시도에서도 이 간격과 공이 떠나는 방향을 함께 비교하세요.');
+   }
+   put(4,'릴리스부터 공격 후보까지 '+span(start,end)+'입니다.','같은 높이의 토스에서 공격자의 도움닫기 시작 시점을 비교하세요.');
+  }
+  if(span(start,back)){
+   const h=hip(P(a,start)),k=hip(P(a,back));
+   if(trusted(h)&&trusted(k))put(3,'릴리스 후 '+span(start,back)+' 동안 골반이 화면 '+(k.x>h.x?'오른쪽':'왼쪽')+'으로 '+Math.abs(Math.round(k.x-h.x))+'px 이동했습니다.','다음 수비를 위한 첫발인지 몸이 쏠린 것인지 확인하세요.');
+  }
+  return rows;
+ }
  function plan(a){
   const attack=isAttack(a.i),review=attack?attackReview(a):null;
-  const rows=review?.rows||(attack?spike:toss).map(([name,,tip],i)=>({name,tip,f:M(a)[i],detail:'장면별 연습 포인트',basis:'지정 시점'}));
+  const rows=review?.rows||(!attack?tossRows(a):spike.map(([name,,tip],i)=>({name,tip,f:M(a)[i],detail:'장면별 연습 포인트',basis:'지정 시점'})));
   if(review&&review.frames[3]==null&&review.frames[4]!=null&&rows[3].f!=null){
    rows[3]={...rows[3],f:Math.floor((rows[3].f+review.frames[4])/2),basis:'확인 구간 중간 프레임 · 팔 당기기 시점 미확인'};
   }
