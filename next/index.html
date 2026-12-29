@@ -44,7 +44,7 @@ footer{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
 <body>
 <main>
 <div class="row" style="justify-content:space-between">
- <div><h1>VOLLEY LAB <span style="color:var(--pink)">NEXT</span></h1><small>스파이크 분석 시험판 v0.2 · 단일 카메라 추정</small></div>
+ <div><h1>VOLLEY LAB <span style="color:var(--pink)">NEXT</span></h1><small>스파이크 분석 시험판 v0.3 · 단일 카메라 추정</small></div>
  <button id="btnSettings">AI 설정</button>
 </div>
 
@@ -55,16 +55,16 @@ footer{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
 </div>
 
 <div class="card" id="cardPick" hidden>
- <h2>2. 타격 순간에서 내 몸을 탭</h2>
- <p class="sub" style="margin:0 0 8px">막대와 ◀ ▶로 <b>공을 때리는 순간</b>을 찾고, 화면에서 <b>분석할 선수의 몸통</b>을 한 번 누르세요.</p>
+ <h2>2. 분석할 선수 고르기</h2>
+ <p class="sub" style="margin:0 0 8px">번호가 붙은 사람 중 <b>분석할 선수</b>를 누르세요. 점프와 타격 순간은 앱이 찾습니다. 선수가 안 보이면 막대로 장면을 옮긴 뒤 '사람 다시 찾기'를 누르세요.</p>
  <div id="stage"><video id="video" playsinline muted preload="auto"></video><canvas id="mark"></canvas></div>
  <input type="range" id="bar" min="0" max="1000" value="0" step="1" aria-label="영상 위치">
  <div class="row">
   <button id="prev" aria-label="한 장 앞으로">◀ 한 장</button><button id="play">▶ 0.25배속</button><button id="next" aria-label="한 장 뒤로">한 장 ▶</button>
+  <button id="scan">사람 다시 찾기</button>
   <span class="sub" id="timeLabel"></span>
  </div>
  <p id="pickHint" class="sub"></p>
- <button class="primary" id="go" disabled>이 장면으로 분석 시작</button>
  <div id="prog" hidden><p id="progText" role="status" style="margin:10px 0 4px"></p><progress id="progBar" max="100" value="0"></progress></div>
  <p id="issue" class="err" role="alert"></p>
 </div>
@@ -73,6 +73,7 @@ footer{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
  <h2>3. 분석 결과</h2>
  <p id="quality" class="sub"></p>
  <div class="steps" id="events"></div>
+ <div class="row" style="margin-top:8px"><span class="sub">타격 순간이 다르면</span><button id="hitPrev">◀ 한 장 앞</button><button id="hitNext">한 장 뒤 ▶</button></div>
  <div class="stats" id="stats" style="margin-top:10px"></div>
  <p class="sub" style="margin:10px 0 4px">장면 넘겨 보기 (선은 추정한 관절)</p>
  <canvas id="viewer" width="480" height="480"></canvas>
@@ -135,16 +136,17 @@ $('file').onchange=e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
  if(objectUrl)URL.revokeObjectURL(objectUrl);
  objectUrl=URL.createObjectURL(f);
- S.tap=null;S.frames=[];S.result=null;
+ S.tap=null;S.seed=null;S.people=[];S.frames=[];S.result=null;
  $('cardResult').hidden=$('cardCoach').hidden=true;$('issue').textContent='';
  const v=S.v;
- v.onloadedmetadata=()=>{$('cardPick').hidden=false;v.currentTime=Math.min(.05,v.duration/2);syncBar();drawMark();$('cardPick').scrollIntoView({block:'start'})};
+ v.onloadedmetadata=()=>{$('cardPick').hidden=false;S.people=[];syncBar();drawMark();$('cardPick').scrollIntoView({block:'start'});scanPeople(Math.min(.05,v.duration/2))};
  v.onerror=()=>{$('cardPick').hidden=false;$('issue').textContent='이 영상을 열 수 없습니다. 다른 영상으로 시도해 주세요.'};
  v.src=objectUrl;v.load();
 };
 const v=S.v;
 function syncBar(){if(v.duration)$('bar').value=Math.round(1000*v.currentTime/v.duration);$('timeLabel').textContent=v.duration?v.currentTime.toFixed(2)+' / '+v.duration.toFixed(2)+'초':''}
-v.ontimeupdate=syncBar;v.onseeked=()=>{syncBar()};
+v.ontimeupdate=syncBar;v.onseeked=()=>{syncBar();drawMark()};
+$('scan').onclick=()=>scanPeople();
 $('bar').oninput=e=>{if(S.busy)return;v.pause();v.currentTime=(+e.target.value/1000)*v.duration};
 $('prev').onclick=()=>{if(S.busy)return;v.pause();v.currentTime=clamp(v.currentTime-CFG.step,0,v.duration)};
 $('next').onclick=()=>{if(S.busy)return;v.pause();v.currentTime=clamp(v.currentTime+CFG.step,0,v.duration)};
@@ -163,16 +165,47 @@ $('stage').addEventListener('click',e=>{
  v.pause();
  const p=toVideoXY(e.clientX,e.clientY);
  if(p.x<0||p.y<0||p.x>v.videoWidth||p.y>v.videoHeight)return;
- S.tap=p;S.tHit=v.currentTime;drawMark();
- $('go').disabled=false;
- $('pickHint').textContent=v.currentTime.toFixed(2)+'초 장면에서 선수를 골랐어요. 타격 순간이 맞으면 분석을 시작하세요.';
+ // 번호가 붙은 사람 중 누른 자리에 가장 가까운 사람. 없으면 누른 자리에서 직접 찾는다.
+ let best=null;
+ if(Math.abs(v.currentTime-S.tHit)<.05)for(const q of S.people||[]){const d=dist(q.c,p)/q.T;if(d<1.1&&(!best||d<best.d))best={q,d}}
+ S.tap=best?best.q.c:p;S.seed=best?best.q:null;if(!best)S.tHit=v.currentTime;
+ drawMark();analyze();
 });
+// 지금 장면에서 사람들을 찾아 번호를 붙인다. 화면을 겹치는 칸으로 나눠 작은 사람도 찾는다.
+async function scanPeople(t){
+ if(S.busy)return;
+ S.busy=true;$('issue').textContent='';$('prog').hidden=false;S.people=[];S.tap=null;S.seed=null;drawMark();
+ const say=(m,p)=>{$('progText').textContent=m;$('progBar').value=p};
+ try{
+  v.pause();say('분석 모델을 준비하고 있어요. 처음에는 내려받는 시간이 걸립니다.',5);
+  const engine=await getEngine();
+  say('사람을 찾고 있어요.',40);
+  const m=await frameAt(t??v.currentTime);S.tHit=v.requestVideoFrameCallback?m:v.currentTime;
+  const W=v.videoWidth,H=v.videoHeight,L=Math.max(W,H),side=L*.5,found=[];
+  const xs=W>side?[side/2,W-side/2]:[W/2],ys=H>side?[side/2,H/2,H-side/2]:[H/2];
+  const add=p=>{const xsP=p.pts.map(q=>q.x),ysP=p.pts.map(q=>q.y);
+   // 화면 밖으로 많이 잘린 사람과 이미 찾은 사람은 뺀다.
+   if(Math.min(...xsP)<-p.T||Math.max(...xsP)>W+p.T||Math.min(...ysP)<-p.T||Math.max(...ysP)>H+p.T)return;
+   const same=found.findIndex(q=>dist(q.c,p.c)<Math.max(q.T,p.T)*.7);
+   if(same<0)found.push(p);else if(p.T>found[same].T)found[same]=p;};
+  detectAround(engine,W/2,H/2,L).forEach(add);
+  for(const y of ys)for(const x of xs)detectAround(engine,x,y,side).forEach(add);
+  S.people=found.sort((a,b)=>a.c.x-b.c.x);
+  $('pickHint').textContent=found.length?found.length+'명을 찾았어요. 분석할 선수의 번호를 누르세요. 번호가 없는 사람은 몸통을 직접 눌러도 됩니다.':
+   '이 장면에서 사람을 찾지 못했어요. 선수가 잘 보이는 장면으로 옮겨 다시 찾거나, 몸통을 직접 눌러 주세요.';
+ }catch(e){console.error(e);$('issue').textContent=e.message==='seek'?'영상 화면을 읽지 못했어요. 다시 시도해 주세요.':'분석 모델을 열지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요. ('+String(e.message||e).slice(0,120)+')'}
+ finally{S.busy=false;$('prog').hidden=true;drawMark()}
+}
 function drawMark(){
  const c=$('mark'),r=v.getBoundingClientRect();
  c.width=Math.round(r.width*devicePixelRatio);c.height=Math.round(r.height*devicePixelRatio);
  const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
- if(!S.tap||!v.videoWidth)return;
+ if(!v.videoWidth)return;
  const k=Math.min(c.width/v.videoWidth,c.height/v.videoHeight),ox=(c.width-v.videoWidth*k)/2,oy=(c.height-v.videoHeight*k)/2;
+ // 찾은 사람들에 번호표 (찾은 장면을 보고 있을 때만)
+ if((S.people||[]).length&&Math.abs(v.currentTime-S.tHit)<.05){const dpr=devicePixelRatio;g.font='bold '+15*dpr+'px sans-serif';g.textAlign='center';g.textBaseline='middle';
+  S.people.forEach((q,i)=>{const px=ox+q.c.x*k,py=oy+q.c.y*k;g.fillStyle='#ffd65a';g.strokeStyle='#23060f';g.lineWidth=2*dpr;g.beginPath();g.arc(px,py,14*dpr,0,7);g.fill();g.stroke();g.fillStyle='#23060f';g.fillText(i+1,px,py+1)})}
+ if(!S.tap)return;
  const x=ox+S.tap.x*k,y=oy+S.tap.y*k,rad=18*devicePixelRatio;
  g.lineWidth=3*devicePixelRatio;g.strokeStyle='#ff7aa5';g.beginPath();g.arc(x,y,rad,0,7);g.stroke();
  g.beginPath();g.moveTo(x-rad*1.5,y);g.lineTo(x+rad*1.5,y);g.moveTo(x,y-rad*1.5);g.lineTo(x,y+rad*1.5);g.stroke();
@@ -255,7 +288,7 @@ function findTapped(engine,tap){
    const xs=p.pts.map(q=>q.x),ys=p.pts.map(q=>q.y);
    const inside=tap.x>Math.min(...xs)-p.T*.3&&tap.x<Math.max(...xs)+p.T*.3&&tap.y>Math.min(...ys)-p.T*.3&&tap.y<Math.max(...ys)+p.T*.3;
    const d=dist(p.c,tap)/p.T;
-   if(inside&&d<1.6&&(!best||d<best.d))best={...p,d};
+   if(inside&&d<.8&&(!best||d<best.d))best={...p,d};
   }
   if(best&&best.d<.9)break;
  }
@@ -266,24 +299,26 @@ const keepCtx=keepC.getContext('2d');
 
 async function analyze(){
  if(S.busy||!S.tap)return;
- S.busy=true;$('go').disabled=true;$('issue').textContent='';$('prog').hidden=false;
+ S.busy=true;$('issue').textContent='';$('prog').hidden=false;
  $('cardResult').hidden=$('cardCoach').hidden=true;
  const say=(t,p)=>{$('progText').textContent=t;if(p!=null)$('progBar').value=p};
  try{
   v.pause();$('stage').scrollIntoView({block:'center'});
   say('분석 모델을 준비하고 있어요. 처음에는 내려받는 시간이 걸립니다.',2);
   const engine=await getEngine();
-  say('탭한 선수를 찾고 있어요.',6);
+  say('고른 선수를 확인하고 있어요.',6);
   const m0=await frameAt(S.tHit);
   // 장면 가운데 시각으로 맞춰 같은 장면을 두 번 읽지 않게 한다.
   const t0=(v.requestVideoFrameCallback?m0:S.tHit)+.012;
   drawRegion(detCtx,CFG.detSize,S.tap.x,S.tap.y,Math.max(v.videoWidth,v.videoHeight)*.3);
   if(isBlank())throw Error('blank');
-  const seed=findTapped(engine,S.tap);
+  const seed=S.seed||findTapped(engine,S.tap);
   if(!seed)throw Error('noplayer');
   const T0=seed.T,side=T0*10,size=CFG.detSize;
   const frames=[];
-  const total=Math.round(CFG.pre/CFG.step)+Math.round(CFG.post/CFG.step)+1;let count=0;
+  // 고른 장면에서 영상 앞뒤로 끝까지(최대 8초씩) 따라간다.
+  const pre=Math.min(8,t0),post=Math.min(8,v.duration-t0);
+  const total=Math.round(pre/CFG.step)+Math.round(post/CFG.step)+1;let count=0;
   const boxOf=pts=>{const xs=pts.map(q=>q.x),ys=pts.map(q=>q.y);return {l:Math.min(...xs),r:Math.max(...xs),t:Math.min(...ys),b:Math.max(...ys)}};
   // 확대 화면에서 선수 주변(box+여유)만 남기고 나머지를 가린다. 옆 사람으로 옮겨 타는 것을 막는다.
   function look(cx,cy,box,margin){
@@ -303,7 +338,7 @@ async function analyze(){
    let last=seed,box=boxOf(seed.pts),vx=0,vy=0,miss=0,lastMedia=null,cx=seed.c.x,cy=seed.c.y;
    // 시작 장면: 탭한 선수만 보이게 좁게 가리고, 그 몸을 붙잡을 때까지 몇 번 넣어 준다.
    for(let n=0;n<4;n++){const p=look(cx,cy,box,T0*.45);if(p&&dist(p.c,seed.c)<T0*.6)break}
-   const n=Math.round((dir<0?CFG.pre:CFG.post)/CFG.step);
+   const n=Math.round((dir<0?pre:post)/CFG.step);
    for(let k=dir<0?0:1;k<=n;k++){
     const t=t0+dir*k*CFG.step;
     if(t<0||t>v.duration-.001)break;
@@ -314,7 +349,7 @@ async function analyze(){
     // 선수가 확대 화면 가장자리에 가까워지면 화면 중심을 옮긴다.
     if(Math.abs(pred.x-cx)>side*.22||Math.abs(pred.y-cy)>side*.22){cx=pred.x;cy=pred.y}
     const moved={l:box.l+vx*(miss+1),r:box.r+vx*(miss+1),t:box.t+vy*(miss+1),b:box.b+vy*(miss+1)};
-    let pick=look(cx,cy,moved,T0*(1+.25*miss));
+    let pick=k===0?seed:look(cx,cy,moved,T0*(1+.25*miss));
     // 너무 멀리 튀거나 몸 크기가 갑자기 달라지면 다른 사람으로 보고 버린다.
     const low=q=>Math.max(...[27,28,29,30,31,32].map(i=>q.pts[i].y));
     if(pick&&(dist(pick.c,pred)>last.T*(.32+.3*miss)||Math.abs(Math.log(pick.T/last.T))>.13||
@@ -330,7 +365,7 @@ async function analyze(){
     rec.view={x:kc.x-ks/2,y:kc.y-ks/2,side:ks};
     rec.img=keepC.toDataURL('image/jpeg',.86);
     frames.push(rec);
-    say('선수 자세를 읽고 있어요 · '+count+' / '+total+'장',8+90*count/total);
+    say('선수를 따라가며 자세를 읽고 있어요 · '+count+' / '+total+'장',8+90*count/total);
     await new Promise(r=>setTimeout(r,0));
    }
   }
@@ -351,17 +386,46 @@ async function analyze(){
   while(frames.length&&!frames[0].pts)frames.shift();
   while(frames.length&&!frames.at(-1).pts)frames.pop();
   S.frames=frames;S.T0=T0;S.model=engine.name;
-  S.result=measure(frames,T0);
+  // 가장 크게 뛴 구간을 찾아 그 안에서 손이 가장 높은 장면을 타격으로 잡는다.
+  const hit=findHit(frames,T0);
+  if(hit==null){S.lost=[frames[0].t,frames.at(-1).t];throw Error('nojump')}
+  setHit(hit);
   await frameAt(S.tHit).catch(()=>{});
   showResult();
  }catch(e){
   console.error(e);
-  $('issue').textContent=e.message==='noplayer'?'탭한 자리에서 선수를 찾지 못했어요. 몸통 가운데를 다시 눌러 주세요.':
+  $('issue').textContent=e.message==='noplayer'?'누른 자리에서 선수를 찾지 못했어요. 몸통 가운데를 다시 눌러 주세요.':
+   e.message==='nojump'?'이 선수의 점프를 찾지 못했어요. '+S.lost[0].toFixed(1)+'~'+S.lost[1].toFixed(1)+'초 구간만 따라갈 수 있었습니다(다른 사람과 겹치면 놓칩니다). 점프에 가까운 장면으로 옮겨 사람 다시 찾기를 한 뒤 골라 주세요.':
    e.message==='seek'||e.message==='blank'?'영상 화면을 읽지 못했어요. 화면을 켜 둔 채로 다시 시도해 주세요.':
    !S.model&&!enginePromise?'분석 모델을 열지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.':'분석 중 오류가 났어요. 화면을 새로 고친 뒤 다시 시도해 주세요. ('+String(e.message||e).slice(0,160)+')';
- }finally{S.busy=false;$('go').disabled=!S.tap;$('prog').hidden=true}
+ }finally{S.busy=false;$('prog').hidden=true}
 }
-$('go').onclick=analyze;
+// 타격 장면을 idx로 정하고 결과를 다시 계산한다.
+function setHit(idx){const k0=S.frames[idx].k;for(const f of S.frames)f.k-=k0;S.result=measure(S.frames,S.T0)}
+function findHit(frames,T0){
+ const ok=f=>f&&f.pts,raw=frames.map(f=>ok(f)?Math.max(...[27,28,29,30,31,32].map(i=>f.pts[i].y)):null);
+ const foot=raw.map((y,i)=>{const w=[raw[i-1],y,raw[i+1]].filter(n=>n!=null).sort((a,b)=>a-b);return y==null?null:w[Math.floor(w.length/2)]});
+ // 앞뒤 0.6초 안의 바닥 높이(둘 중 높은 쪽 기준)보다 발이 얼마나 떠 있는지. 걸어오는 것과 점프를 구분한다.
+ const rise=frames.map((f,i)=>{if(foot[i]==null)return 0;let a=null,b=null,na=0,nb=0;
+  for(let j=i-1;j>=0&&f.t-frames[j].t<=.6;j--)if(foot[j]!=null){a=Math.max(a??-1e9,foot[j]);na++}
+  for(let j=i+1;j<frames.length&&frames[j].t-f.t<=.6;j++)if(foot[j]!=null){b=Math.max(b??-1e9,foot[j]);nb++}
+  return na<3||nb<3?0:Math.min(a,b)-foot[i]});
+ let best=null;
+ for(let i=0;i<frames.length;i++){if(rise[i]<T0*.1)continue;
+  let j=i,peak=0;while(j<frames.length&&(rise[j]>=T0*.1||(rise[j+1]??0)>=T0*.1)){peak=Math.max(peak,rise[j]);j++}
+  const dur=frames[j-1].t-frames[i].t;
+  // 스파이크라면 뛴 동안 손이 머리 위로 올라간다. 달리기 걸음이나 가려진 구간을 점프로 잡지 않게 한다.
+  let armUp=false;for(let m=i;m<j;m++){const p=frames[m].pts;if(p&&Math.min(p[15].y,p[16].y)<p[0].y-T0*.25)armUp=true}
+  if(armUp&&dur>=.13&&dur<=.9&&peak>=T0*.14&&(!best||peak>best.peak))best={i,j:j-1,peak};
+  i=j;}
+ if(!best)return null;
+ // 뛴 구간에서 손목이 어깨 위로 가장 높이 올라간 장면
+ let hit=null,top=1e9;
+ for(let i=best.i;i<=best.j;i++){const p=frames[i].pts;if(!p)continue;const h=Math.min(p[15].y,p[16].y);if(h<top){top=h;hit=i}}
+ return hit;
+}
+function shiftHit(d){const R=S.result;if(!R||S.busy)return;let i=R.idx0+d;while(S.frames[i]&&!S.frames[i].pts)i+=d;if(!S.frames[i])return;setHit(i);showResult(true)}
+$('hitPrev').onclick=()=>shiftHit(-1);$('hitNext').onclick=()=>shiftHit(1);
 
 /* ---------- 도약·타격·착지와 측정값 ---------- */
 function angleAt(a,b,c){ // b에서의 각도(도)
@@ -386,10 +450,13 @@ function measure(frames,T0){
  const second=a=>a.length?a.sort((x,y)=>y-x)[Math.min(1,a.length-1)]:null;
  groundPre=second(pre);groundPost=second(post);
  let take=null,land=null;
- // 바닥에서 떠오른 높이의 15% 안쪽이면 아직(또는 다시) 바닥에 있는 것으로 본다.
- const near=g=>Math.max(T0*.05,(g-foot[idx0])*.15);
- if(groundPre!=null)for(let i=idx0;i>=0;i--){if(foot[i]!=null&&foot[i]>=groundPre-near(groundPre)){take=i;break}}
- if(groundPost!=null)for(let i=idx0;i<frames.length;i++){if(foot[i]!=null&&foot[i]>=groundPost-near(groundPost)){land=i;break}}
+ // 타격 장면에서 바깥으로 가며 발이 더 내려가지 않는 첫 장면을 찾는다(정점 부근의 평평한 구간은 지나친다).
+ const settle=d=>{let i=idx0;
+  for(;;){const a=foot[i],b=foot[i+d],c=foot[i+2*d];if(a==null||b==null)return i;
+   const far=a-foot[idx0]>T0*.1; // 정점에서 충분히 내려왔는가
+   if(far&&b-a<T0*.02&&(c==null||c-b<T0*.02))return i;
+   i+=d;}};
+ if(foot[idx0]!=null){take=settle(-1);land=settle(1)}
  const airborne=foot[idx0]!=null&&groundPre!=null&&groundPre-foot[idx0]>T0*.12;
  if(!airborne){take=land=null}
  const hit=frames[idx0],p=hit.pts;
@@ -438,7 +505,7 @@ function drawFrame(canvas,f,bones=true){
  });
 }
 const sec=n=>n==null?'—':n.toFixed(2)+'초';
-function showResult(){
+function showResult(stay){
  const R=S.result,F=S.frames,hitT=F[R.idx0].t;
  $('cardResult').hidden=false;$('cardCoach').hidden=false;$('coach').replaceChildren();$('coachStatus').textContent='';
  const lost=R.total-R.seen;
@@ -471,7 +538,7 @@ function showResult(){
  if(!R.airborne){const p=document.createElement('p');p.className='warn';p.style.gridColumn='1/-1';
   p.textContent='탭한 장면에서 발이 떠 있는 것을 확인하지 못했어요. 타격 순간을 다시 골라 보세요.';st.append(p)}
  $('scrub').max=F.length-1;$('scrub').value=R.idx0;paintViewer();
- $('cardResult').scrollIntoView({block:'start'});
+ if(!stay)$('cardResult').scrollIntoView({block:'start'});
 }
 function paintViewer(){
  const i=+$('scrub').value,f=S.frames[i];if(!f)return;
