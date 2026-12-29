@@ -429,9 +429,34 @@ let lens=vals('stts'),off=vals('ctts'),t=0,times=lens.map((v,i)=>{let x=t+(off[i
 }pos+=n}}
 async function openVideo(file,restore=false){if(!file||busy)return;if(cmp())return say('먼저 개별 영상 탭을 선택하세요.');stop();let old=s,a=blank(idx),v=a.v;a.name=file.name;a.file=file;if(window.vault?.pending(old))return say("저장 대기 중입니다. 완료 후 열거나 자동 저장을 꺼 주세요.");if(old.n&&!confirm('현재 탭의 영상과 표시한 좌표를 교체할까요?'))return;
 let url=URL.createObjectURL(file);busy=true;try{
-// WebKit can report seeked yet return empty canvas pixels for detached video.
-v.className='decodeSource';v.setAttribute('aria-hidden','true');
-await new Promise((ok,no)=>{const t=setTimeout(no,20000);v.onloadeddata=()=>{clearTimeout(t);ok()};v.onerror=()=>{clearTimeout(t);no()};v.src=url;v.load()});if(!isFinite(v.duration)||v.duration<=0)throw Error();a.pts=await timings(file,v.duration).catch(()=>null);if(a.pts)a.data.fps=+(a.pts.length/v.duration).toFixed(3);a.n=a.pts?.length||Math.round(v.duration*30);v.onseeked=()=>{if(s===a||cmp())draw()};if(old.file){old.v.remove();URL.revokeObjectURL(old.v.src)};document.getElementById('stage').prepend(v);s=clips[idx]=a;editHistory=[];preview=-1;aiming=false;$('edit').open=false;showOverlays=true;zoom=false;if(!restore&&window.quickAnalyze)setTimeout(()=>window.quickAnalyze.open(a),0);return a}catch{v.remove();URL.revokeObjectURL(url);say('영상을 재생할 수 없습니다. H.264 MP4 파일을 확인하세요.')}finally{busy=false;refresh()}}
+// Set src once. A second synchronous load() can interrupt the first request.
+// Retry with a fresh element and URL before replacing the current clip.
+const readyFrame=ms=>new Promise((resolve,reject)=>{
+ const done=ok=>{
+  clearTimeout(timer);v.onloadeddata=v.onerror=null;
+  if(ok&&Number.isFinite(v.duration)&&v.duration>0)resolve();else reject(Error('open'));
+ };
+ const timer=setTimeout(()=>done(false),ms);
+ v.className='decodeSource';v.setAttribute('aria-hidden','true');
+ v.onloadeddata=()=>done(true);v.onerror=()=>done(false);v.src=url;
+});
+try{await readyFrame(12000)}catch{
+ v.removeAttribute('src');v.remove();URL.revokeObjectURL(url);
+ v=a.v=blank(idx).v;
+ // Small local clips can avoid another failing blob range request.
+ // Keep the original File for analysis, saving and export.
+ url=null;
+ if(file.size<=12*1024*1024&&typeof FileReader!=='undefined'){
+  try{url=await new Promise((ok,no)=>{
+   const reader=new FileReader();
+   reader.onerror=reader.onabort=no;reader.onload=()=>ok(reader.result);
+   reader.readAsDataURL(file);
+  })}catch{}
+ }
+ if(!url)url=URL.createObjectURL(file);
+ await readyFrame(12000);
+}
+a.pts=await timings(file,v.duration).catch(()=>null);if(a.pts)a.data.fps=+(a.pts.length/v.duration).toFixed(3);a.n=a.pts?.length||Math.round(v.duration*30);v.onseeked=()=>{if(s===a||cmp())draw()};if(old.file){old.v.remove();URL.revokeObjectURL(old.v.src)};document.getElementById('stage').prepend(v);s=clips[idx]=a;editHistory=[];preview=-1;aiming=false;$('edit').open=false;showOverlays=true;zoom=false;if(!restore&&window.quickAnalyze)setTimeout(()=>window.quickAnalyze.open(a),0);return a}catch{v.remove();URL.revokeObjectURL(url);say('영상을 재생할 수 없습니다. H.264 MP4 파일을 확인하세요.')}finally{busy=false;refresh()}}
 $('file').onchange=e=>{openVideo(e.target.files[0]);e.target.value=''};$('stage').ondragover=e=>e.preventDefault();$('stage').ondrop=e=>{e.preventDefault();openVideo(e.dataTransfer.files[0])};$('welcome').ondrop=$('stage').ondrop;$('welcome').ondragover=$('stage').ondragover;$('reuse').onclick=()=>{let a=(isAttack(idx)&&clips[idx===2?4:2].file?clips[idx===2?4:2]:clips.find(a=>a!==s&&a.file));if(a)openVideo(a.file);else say('다른 탭에 영상을 먼저 열어 주세요.')};
 $('fps').onchange=()=>{if(busy||!s.n||s.pts)return;let fps=+$('fps').value;if(fps<1||fps>240)return refresh();if((M(s).length||s.data.release!=null||s.data.apex!=null||Object.keys(s.data.points).length)&&!confirm('FPS를 변경하면 시점과 추적점이 초기화됩니다. 계속할까요?'))return refresh();s.loop=null;for(const k of ["spin","contact","steps","hands","radius","release","apex"])delete s.data[k];s.anchor=null;s.data.confirmed=false;s.data.fps=fps;s.data.marks=[];s.data.points={};editHistory=[];s.n=Math.round(s.v.duration*fps);s.f=frame(s,s.v.currentTime);refresh()};
 $('hand').onchange=()=>{if(busy)return;checkpoint();delete s.data.hands;s.data.hand=+$('hand').value;refresh()};

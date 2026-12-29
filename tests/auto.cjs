@@ -150,11 +150,22 @@ async function suite(engine){
    return window.realMove(a,f);
   };
  });
+ // Break only the first object URL, never the underlying local file.
+ await p.evaluate(()=>{
+  const original=URL.createObjectURL;
+  URL.createObjectURL=function(source){
+   if(!(source instanceof File))return original.call(URL,source);
+   URL.createObjectURL=original;
+   return original.call(URL,new Blob(['unreadable'],{type:'video/mp4'}));
+  };
+ });
  await upload('one');await done();
  assert(await p.evaluate(()=>{
   moveTo=window.realMove;
   return window.seekCount===1&&!s.issue&&s.data.auto&&!document.querySelector('.filmSource');
  }),'failed seek recovery');
+ assert(await p.evaluate(()=>s.v.src.startsWith('data:video/mp4')&&s.file instanceof File),'retry without reselection');
+ console.log('PASS',engine.name(),'retry without reselection');
  let result=await snap();console.log(engine.name(),result);
  assert(result.meta?.near&&result.meta.balls>=30&&result.marks[4]>=19&&result.marks[4]<=23&&result.apex!=null);
  assert(await p.isVisible('#autoReport'));
