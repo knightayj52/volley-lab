@@ -41,6 +41,7 @@ function restoreRecord(r){
    const {take,land,peak,hit}=d.auto.proxy;
    if(![take,land,peak].every(valid)||take>peak||peak>=land||hit!=null&&(!valid(hit)||hit<take||hit>land))bad();
    safe.auto.proxy={take,land,peak,hit};
+   if(d.auto.proxy.shoe===true&&land>take&&take<peak)safe.auto.proxy.shoe=true;
   }
  }
  safe.confirmed=false;
@@ -58,6 +59,11 @@ function restoreRecord(r){
   if(!valid(+f)||String(+f)!==f||!ps||typeof ps!=='object')bad();
   const group=safe.points[f]={};
   for(const [i,p] of Object.entries(ps)){if(!/^(?:[0-9]|1[0-3])$/.test(i))bad();group[i]=point(p);
+   if(p.bounds!=null){
+    if(!['6','7'].includes(i)||!p.h||!p.fit||!Array.isArray(p.bounds)||p.bounds.length!==2||
+       !p.bounds.every(x=>Number.isInteger(x)&&x>=0&&x<=180)||p.bounds[0]>p.bounds[1]||p.bounds[1]-p.bounds[0]>38)bad();
+    group[i].bounds=p.bounds.slice();
+   }
    if(p.world!=null){
     if(!['2','3','8','9'].includes(i)||!Array.isArray(p.world)||p.world.length!==3||!p.world.every(x=>Number.isFinite(x)&&Math.abs(x)<10))bad();
     group[i].world=p.world.slice();

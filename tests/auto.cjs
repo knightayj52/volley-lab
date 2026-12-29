@@ -125,6 +125,23 @@ async function suite(engine){
   return [result.map(q=>q.status),b[1].status,b[4].status];
  });
  assert.deepEqual(checks,[['감속 확인','빠른 진입 가능성','가로 이동 우세','팔꿈치가 낮게 보임','정점 이후','한쪽 치우침 확인'],'늦은 진입 가능성','정점 이전']);
+ assert(await p.evaluate(()=>{
+  const z={take:14,peak:20,hit:21,land:28};
+  const floor={};
+  for(let i=5;i<=35;i++)floor[i]={x:80,y:100-Math.max(0,Math.min(20,(i-12)*6,(27-i)*6))};
+  const pair=Continuity.contactWindow(floor,z,20,30);
+  if(pair?.take!==13||pair.land!==27)return false;
+  const blank=Object.fromEntries(Object.keys(floor).map(f=>[f,{x:80,y:100}]));
+  if(Continuity.contactWindow(blank,z,20,30))return false;
+  for(let f=9;f<17;f++)delete floor[f];
+  if(Continuity.contactWindow(floor,z,20,30))return false;
+  const a={n:40,data:{fps:30,hand:6,points:{21:{0:{x:40,y:8},2:{x:36,y:46},4:{x:38,y:31,h:true,fit:true},6:{x:40,y:16,h:true,fit:true,bounds:[156,169]}}}}};
+  const frames=[0,null,14,17,21,28];
+  if(jointReview(a,frames).elbow)return false;
+  a.data.points[20]={6:{x:49,y:20,h:true,filled:true}};
+  const out=jointReview(a,frames);
+  return out.fit&&out.elbow==='155–170°';
+ }));
  await upload('one');await done();
  let result=await snap();console.log(engine.name(),result);
  assert(result.meta?.near&&result.meta.balls>=30&&result.marks[4]>=19&&result.marks[4]<=23&&result.apex!=null);

@@ -122,7 +122,7 @@ const Continuity=(()=>{
    }
    return n/40;
   }
-  let best;
+  let best;const shapes=[];
   for(let j=-8;j<=8;j++)for(let l=4;l<=6;l++){
    const bend=j*r*.075;
    const e={x:sh.x+ux*(d-.47*r)*l/10-uy*bend,y:sh.y+uy*(d-.47*r)*l/10+ux*bend};
@@ -132,11 +132,15 @@ const Continuity=(()=>{
    const a=strip(sh,e),b=strip(e,w);
    if(a<.16||b<.37)continue;
    const score=a+b-.2*Math.abs(arm-fore)/r;
+   shapes.push({score,deg:parseInt(angle(...[sh,e,w].map(q=>({...q,h:false}))))});
    if(!best||score>best.score)best={score,e,w};
   }
   if(best){
    p[hand-2]={...best.e,a:true,h:true,fit:true};
    p[hand]={...best.w,a:true,h:true,fit:true};
+   const degrees=shapes.filter(q=>q.score>=best.score-.13&&Number.isFinite(q.deg)).map(q=>q.deg);
+   if(degrees.length>=3&&Math.max(...degrees)-Math.min(...degrees)<=38)
+    p[hand].bounds=[Math.min(...degrees),Math.max(...degrees)];
   }
  }
  // Search for independent lower-leg evidence below the selected clothing.
@@ -342,6 +346,7 @@ const Continuity=(()=>{
 
   const lo=Math.max(0,z.take-2),hi=Math.min(a.n-1,z.land+3);
   const put=(x,y)=>({x:+x.toFixed(1),y:+y.toFixed(1),a:true,h:true,filled:true});
+  const evidence=new Map();
   const order=Array.from({length:hi-lo+1},(_,i)=>lo+i);
   if(order.includes(z.hit))order.unshift(...order.splice(order.indexOf(z.hit),1));
   for(const f of order){
@@ -363,6 +368,7 @@ const Continuity=(()=>{
     for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)n+=foreground(x+i*r*.09,y+j*r*.09);
     return n/9;
    }
+   if(Math.abs(f-z.hit)<=3)evidence.set(f,strength);
    if(f===z.hit&&!p[k]?.fit){
     // In profile the two shoulder centres can nearly coincide. Use their
     // midpoint as a hidden root only if an independent contour supports it.
@@ -421,6 +427,18 @@ const Continuity=(()=>{
     p[k-2]=best.u;p[k]=best.v;
    }
   }
+  // Only bridge one missing swing sample, and only where the actual
+  // moving forearm supports the proposed link from both sides.
+  for(const [f,sample] of evidence){
+   const p=P(a,f),l=P(a,f-1),u=P(a,f+1);
+   if(p[k]||f===z.hit||!l[k]||!u[k]||!l[k-2]||!u[k-2]||!p[k-4])continue;
+   if(!l[k].fit&&!u[k].fit||distance(l[k],u[k])>2.7*r)continue;
+   const mid=(a,b)=>put((a.x+b.x)/2,(a.y+b.y)/2);
+   const e=mid(l[k-2],u[k-2]),w=mid(l[k],u[k]);
+   if(distance(e,p[k-4])>1.68*r||distance(e,w)<.5*r||distance(e,w)>1.45*r)continue;
+   const signal=[.1,.3,.5,.7,.9].filter(t=>sample(e.x+t*(w.x-e.x),e.y+t*(w.y-e.y))>.24);
+   if(signal.length>=3){p[k-2]=e;p[k]=w}
+  }
  }
 
  // Reject a second player's limb without forcing a side assignment in profile.
@@ -432,6 +450,11 @@ const Continuity=(()=>{
   for(let f=Math.max(0,z.take-2);f<=Math.min(a.n-1,z.land+2);f++){
    const p=P(a,f),m=track[f];
    if(!m)continue;
+   // Two legs crossing in a profile view cannot both be labelled from the same shoe.
+   if(p[12]?.h&&p[13]?.h&&distance(p[12],p[13])<.29*r){
+    const weaker=p[12].sole&&!p[13].sole?13:p[13].sole&&!p[12].sole?12:null;
+    edits.push(()=>{for(const i of weaker?[weaker]:[12,13]){delete p[i];delete p[i-2]}});
+   }
    for(const j of [6,7,12,13]){
     const w=p[j],e=p[j-2],root=p[j-4],leg=j>=12;
     if(!w?.h||!root||!e)continue;
@@ -455,17 +478,146 @@ const Continuity=(()=>{
   }
   edits.forEach(apply=>apply());
  }
+ // A detector crop may snap a bent knee onto the other leg. Test nearby
+ // positions against the moving thigh and shin before reporting a range.
+ function alignKnees(p,image,r){
+  const {data,width,left,top,background,scale,smallWidth}=image;
+  if(!p[12]||!p[13]||distance(p[12],p[13])<r*1.15)return;
+  function foreground(x,y){
+   const X=Math.round(x-left),Y=Math.round(y-top);
+   if(X<0||Y<0||X>=width||Y>=width)return 0;
+   const i=4*(Y*width+X),R=data[i],G=data[i+1],B=data[i+2];
+   if(R<80||R<G+12||R<B+22||R>246)return 0;
+   const t=4*(Math.floor(y*scale)*smallWidth+Math.floor(x*scale));
+   return +(background.filter(g=>Math.abs(g[t]-R)+Math.abs(g[t+1]-G)+Math.abs(g[t+2]-B)>81).length>=3);
+  }
+  for(const j of [12,13]){
+   const hip=p[j-4],k=p[j-2],ankle=p[j],other=p[25-j];
+   if(!trusted(hip)||!k?.agreed||!ankle.agreed||k.filled||ankle.filled)continue;
+   function score(q){
+    const a=distance(q,hip)/r,b=distance(q,ankle)/r;
+    if(Math.min(a,b)<.75||Math.max(a,b)>1.72||distance(q,other)<.65*b*r)return -1;
+    let n=0;
+    for(const v of [hip,ankle]){
+     for(const t of [0,.18,.36,.54]){
+      const x=q.x+(v.x-q.x)*t,y=q.y+(v.y-q.y)*t;
+      for(const [dx,dy] of [[0,0],[.12,0],[-.12,0],[0,.12],[0,-.12]])n+=foreground(x+r*dx,y+r*dy);
+     }
+    }
+    return n-7*distance(k,q)/r-3*Math.abs(a-b);
+   }
+   let winner=k,max=score(k),initial=max;
+   for(let x=-4;x<=4;x++)for(let y=-4;y<=4;y++){
+    const q={...k,x:k.x+x*r*.082,y:k.y+y*r*.082};
+    const value=score(q);if(value>max){winner=q;max=value}
+   }
+   if(max>=22&&max-initial>=3)p[j-2]={...k,x:.65*k.x+.35*winner.x,y:.5*(k.y+winner.y)};
+  }
+ }
+ // A dark shoe against a light court produces a lower edge. Require a lighter
+ // ankle above it, nearby foreground motion, and continuity across the floor.
+ function shoeEdge(image,m,r){
+  const {left,top,data,width:w,height:h,background,scale,smallWidth}=image;
+  const luma=(x,y)=>{
+   x=Math.round(x-left);y=Math.round(y-top);
+   if(x<0||x>=w||y<0||y>=h)return 128;
+   const i=4*(y*w+x);
+   return (data[i]+2*data[i+1]+data[i+2])/4;
+  };
+  const step=Math.max(1,Math.round(r/17)),rows=[];
+  for(let x=Math.round(m.x-1.86*r);x<m.x+1.76*r;x+=step){
+   for(let y=Math.round(m.y+1.95*r);y<m.y+3.62*r;y+=step){
+    const a=luma(x,y);
+    if(a>118||luma(x,y+.19*r)<145||luma(x,y+.19*r)-a<50)continue;
+    const i=4*(Math.floor(y*scale)*smallWidth+Math.floor(x*scale));
+    if(background.filter(b=>(b[i]+2*b[i+1]+b[i+2])/4-a>40).length<3)continue;
+    let shoe=0,sock=0;
+    for(const dx of [-.2,-.1,0,.1,.2]){
+     const u=x+dx*r;
+     if(luma(u,y-.08*r)<122&&luma(u,y+.2*r)>138)shoe++;
+     if(luma(u,y-.57*r)>133&&luma(u,y-.75*r)>123)sock++;
+    }
+    if(shoe<3||sock<2)continue;
+    rows.push({x,y,score:shoe+sock-.48*Math.abs(x-m.x)/r-.4*Math.abs((y-m.y)/r-2.9)});
+   }
+  }
+  const best=rows.sort((a,b)=>b.score-a.score)[0];
+  if(!best)return;
+  const nearby=rows.filter(q=>Math.abs(q.x-best.x)<.56*r&&Math.abs(q.y-best.y)<.35*r);
+  if(nearby.length<4||Math.max(...nearby.map(q=>q.x))-Math.min(...nearby.map(q=>q.x))<.19*r)return;
+  return {x:best.x,y:Math.max(...nearby.map(q=>q.y))};
+ }
+ // At push-off the sock may be hidden. Search only next to a previously
+ // tracked shoe and only for a moving edge with clear floor below it.
+ function risingEdge(image,base,r){
+  const {left,top,data,width,background,scale,smallWidth}=image;
+  const light=(x,y)=>{
+   if(x<left||y<top||x>=left+width||y>=top+width)return 128;
+   const i=4*((Math.round(y)-top)*width+Math.round(x)-left);
+   return (data[i]+2*data[i+1]+data[i+2])/4;
+  };
+  const pts=[];
+  for(let x=base.x-Math.floor(.46*r);x<=base.x+.7*r;x++){
+   for(let y=base.y+Math.ceil(.1*r);y>=base.y-1.4*r;y--){
+    const l=light(x,y),i=4*(Math.floor(y*scale)*smallWidth+Math.floor(x*scale));
+    if(l>114||light(x,y-.14*r)>140||light(x,y+.22*r)<143||light(x,y+.41*r)<140)continue;
+    if(background.filter(b=>(b[i]+2*b[i+1]+b[i+2])/4-l>35).length<3)continue;
+    pts.push({x,y});break;
+   }
+  }
+  const solid=pts.filter(q=>pts.filter(p=>Math.abs(p.x-q.x)<.25*r&&Math.abs(p.y-q.y)<.19*r).length>=Math.max(3,.16*r));
+  return solid.sort((a,b)=>b.y-a.y)[0];
+ }
+ function contactWindow(obs,z,r,fps){
+  // Determine a separate local floor for each side of the jump. Skip weak or
+  // crossing tracks, and preserve the original proxy if either end is missing.
+  const find=(at,dir)=>{
+   const candidates=[];
+   for(let i=-Math.ceil(fps*.21);i<=Math.ceil(fps*.12);i++){
+    const f=at+i*dir;
+    const before=[1,2,3,4,5].map(j=>obs[f-j*dir]).filter(Boolean);
+    if(before.length<3||!obs[f])continue;
+    const base=before.map(q=>q.y).sort((a,b)=>a-b)[Math.floor(before.length/2)];
+    const stable=before.filter(q=>Math.abs(q.y-base)<.17*r&&Math.abs(q.x-obs[f].x)<1.04*r);
+    const after=[0,1,2,3].map(j=>obs[f+j*dir]).filter(Boolean);
+    if(stable.length<3||after.length<2||!obs[f-dir]||Math.abs(obs[f-dir].y-base)>.22*r)continue;
+    if(base-obs[f].y<.19*r||base-obs[f].y>1.23*r||base-after.at(-1).y<.39*r)continue;
+    if(after.some((q,i)=>i&&(q.y>after[i-1].y+.15*r||Math.abs(q.x-after[i-1].x)>1.15*r)))continue;
+    candidates.push({f:dir===1?f:f+1,base});
+   }
+   return candidates[0];
+  };
+  const l=find(z.take,1),h=find(z.land,-1);
+  if(!l||!h||Math.abs(l.base-h.base)>r*.7||l.f>=z.peak||h.f<=z.peak||z.hit!=null&&(z.hit<=l.f||z.hit>=h.f))return;
+  return {take:l.f,land:h.f};
+ }
  async function polish(a,meta,anchor,background,small,seekFrame){
   if(!a.data.track||anchor.radius>330)return;
   const v=a.v,r=anchor.radius,tile=document.createElement('canvas'),ctx=tile.getContext('2d',{willReadFrequently:true});
   tile.width=tile.height=Math.ceil(r*12);
-  await swing(a,meta,r,async(f,m)=>{
+  const read=async(f,m)=>{
    await seekFrame(f);
    const left=Math.floor(m.x-r*6),top=Math.floor(m.y-r*7),d=tile.width;
    ctx.clearRect(0,0,d,d);ctx.drawImage(v,left,top,d,d,0,0,d,d);
    return {data:ctx.getImageData(0,0,d,d).data,width:d,height:d,left,top,background,scale:small.k,smallWidth:small.node.width};
-  });
+  };
+  await swing(a,meta,r,read);
   guard(a,meta,r);
+  const z=meta.proxy,obs={},fps=a.data.fps;
+  if(!z||fps<18||fps>90||r<13)return;
+  for(const at of [z.take,z.land])for(let f=Math.max(0,at-Math.ceil(.36*fps));f<=Math.min(a.n-1,at+Math.ceil(.36*fps));f++){
+   const m=a.data.track[f];if(!m||m.h||obs[f])continue;
+   const image=await read(f,m),q=shoeEdge(image,m,r);
+   if(f<z.take)alignKnees(P(a,f),image,r);
+   if(q)obs[f]=q;
+   else if(at===z.take&&obs[f-1]&&obs[f-2]&&obs[f-3]&&Math.abs(obs[f-1].x-m.x)<r&&
+     Math.abs(obs[f-1].x-obs[f-2].x)<.72*r&&f>=at-.17*fps){
+    const edge=risingEdge(image,obs[f-1],r);
+    if(edge)obs[f]=edge;
+   }
+  }
+  const timing=contactWindow(obs,z,r,fps);
+  if(timing)Object.assign(z,timing,{shoe:true});
  }
- return {guard,kit,distance,recover,armRegion,reach,vote,legs,polish};
+ return {contactWindow,guard,kit,distance,recover,armRegion,reach,vote,legs,polish};
 })();
