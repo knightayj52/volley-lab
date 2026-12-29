@@ -95,6 +95,25 @@ const AutoMotion=(()=>{
      return {p,cost:gap+.65*color+Math.abs(Math.log(p.radius/r)),gap,color};
     }).filter(q=>miss<=5||q.color<.55&&q.gap<1.3&&Math.abs(Math.log(q.p.radius/r))<.31)
       .filter(q=>q.color<1.45&&q.gap<1.28+miss*.24&&q.p.radius/r>.55&&q.p.radius/r<1.8).sort((a,b)=>a.cost-b.cost);
+    // Similar shirts: compare body proportions and continuation of the
+    // incoming trajectory. Decline a tie instead of switching at a crossing.
+    if(list.length>1&&list[1].cost-list[0].cost<.65){
+     const shape=p=>[[1,8],[1,9],[8,10],[9,11],[10,12],[11,13]].map(([i,j])=>{
+      const u=p.points?.[i],v=p.points?.[j];
+      return trusted(u)&&trusted(v)?dist(u,v)/p.radius:null;
+     });
+     const base=shape(anchor);
+     const old=found.get(f-direction*(miss+4));
+     for(const q of list){
+      const diffs=shape(q.p).flatMap((x,i)=>x!=null&&base[i]!=null?[Math.abs(x-base[i])]:[]);
+      if(diffs.length>=3)q.cost+=Math.min(.52,diffs.sort((x,y)=>x-y)[Math.floor(diffs.length/2)]);
+      if(old){
+       const x=last.x+(last.x-old.x)*(miss+1)/3,y=last.y+(last.y-old.y)*(miss+1)/3;
+       q.cost+=.6*Math.min(1,dist(q.p,{x,y})/r);
+      }
+     }
+     list.sort((u,v)=>u.cost-v.cost);
+    }
     if(!list.length||list[1]&&list[1].cost-list[0].cost<.14){
      if(++miss>12)break;
      continue;

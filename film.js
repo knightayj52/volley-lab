@@ -17,8 +17,10 @@
   const single=!cmp()&&!!s.n,has=single&&(M(s).some(Number.isInteger)||Object.keys(s.data.points).length>0);
   document.body.classList.toggle('hasTrace',!!has);
   $('scanToss').disabled=!s.n;
+  $('pixelTarget').disabled=!s.n||!!basis(s);
+  $('pixelTarget').textContent=goalClip===s?'목표 지정 취소':s.data.goal?'화면 목표점 변경':'화면 목표점 지정';
   $('applyNet').hidden=!s.netCandidate;
-  $('tossStatus').textContent=(s.issue||s.tossNote||'영상을 연 뒤 세터와 공 추적을 누르세요.')+' '+(basis(s)?'기준점 세 곳과 단계별 후보를 확인하세요.':s.netCandidate?'안테나 후보를 찾았습니다. 확인 후 적용하세요.':'거리와 정확도는 안테나와 네트 기준점 세 곳이 필요합니다.');
+  $('tossStatus').textContent=(s.issue||s.tossNote||'영상을 연 뒤 세터와 공 추적을 누르세요.')+' '+(basis(s)?'기준점 세 곳과 단계별 후보를 확인하세요.':s.netCandidate?'안테나 후보를 찾았습니다. 확인 후 적용하세요.':'안테나가 안 보이면 원하는 타점을 지정해 화면 오차(px)를 확인하세요. 미터 거리와 정확도에는 기준점 세 곳이 필요합니다.');
   const tips=$('tossTips');
   if((idx===0||idx===1)&&has){
    const key=JSON.stringify([M(s),M(s).map(f=>f==null?null:P(s,f)),s.data.fps]);
@@ -176,7 +178,7 @@
   label($('graphHead').textContent,27,981,22);
   label($('graphUnit').textContent,332,981,17,muted,500,360);
   c.drawImage(G,22,992,676,135);
-  label(attack?(a.data.auto?.proxy?'그래프  파랑 · 골반   노랑 · 머리   /   점선 관절은 추정':'파랑 · 관절과 골반    분홍 · 손목    점선 · 추정 또는 가림'):'흰 점선 · 기준 포물선    공 지름 21cm 기준',26,1145,18,muted);
+  label(attack?(a.data.auto?.proxy?'그래프  파랑 · 골반   노랑 · 머리   /   점선 관절은 추정':'파랑 · 관절과 골반    분홍 · 손목    점선 · 추정 또는 가림'):o.ideal?'흰 점선 · 기준 포물선    공 지름 21cm 기준':'공의 화면 높이 변화 · 미터 기준 정확도 보류',26,1145,18,muted);
   label('단일 카메라 추정치   /   빈 구간은 측정 불가',26,1180,19,accent);
  }
  async function render(a){

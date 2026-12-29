@@ -259,3 +259,9 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 #filmDialog .btn{text-decoration:none}
 #filmDialog .tools>*{min-height:43px;font-size:14px}
 @media(max-width:500px){.simple .autoMode button,.autoMode #openToss{padding:9px 6px;font-size:13px;white-space:nowrap}.brand{flex-wrap:nowrap}.actions{flex-wrap:wrap}}
+#pairLab{margin:12px 0;padding:14px 18px;overflow-wrap:anywhere}
+#pairLab summary{color:#ffb2c9;cursor:pointer;font-weight:700}
+#pairLab .tools{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 8px}
+#pairLab select{max-width:100%}
+#pairLab .note{line-height:1.6;margin:7px 0}
+#pairDelta:not(:empty){border-left:3px solid #9e3457;padding-left:14px}

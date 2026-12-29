@@ -206,6 +206,27 @@ async function suite(engine){
   assert.equal(spawnSync('ffmpeg',['-v','error','-xerror','-i',path,'-f','null','-']).status,0);
   await p.click('#closeFilm');console.log('PASS',engine.name(),'MP4 download and decode');
  }
+ assert(await p.evaluate(()=>{
+  const tracks=Array.from({length:13},(_,i)=>[5*i,60-5*i].map(x=>({x,y:20,radius:18,shirt:[22,25,33]})));
+  const followed=AutoMotion.follow(tracks,0,tracks[0][0]);
+  return !followed.has(6)&&followed.get(12)?.x===60;
+ }));
+ await p.evaluate(()=>{$('pairLab').open=true});
+ await p.click('#beforeClip');await upload('one');await done();
+ await p.click('#afterClip');await upload('one');await done();
+ await p.evaluate(()=>{s.data.marks=[];s.data.auto.proxy={take:14,hit:22,land:34,peak:21};refresh()});
+ await p.click('#pairGo');
+ assert(await p.evaluate(()=>idx===5&&ready()&&$('pairDelta').textContent.includes('이후 − 이전')));
+ await p.selectOption('#pairType','views');
+ await p.click('[data-sync="500"]');
+ assert(await p.evaluate(()=>pair().every(a=>a.f===M(a)[4])&&clips[4].data.marks.length===0));
+ await p.evaluate(()=>seek(200));
+ assert(await p.evaluate(()=>{
+  const [x,y]=pair().map(a=>sec(a,a.f)-sec(a,M(a)[4]));
+  return Math.abs(x-y)<.035&&document.documentElement.scrollWidth<=innerWidth+1;
+ }));
+ await p.click('#beforeClip');
+ console.log('PASS',engine.name(),'crossing, before/after, two cameras and unmodified marks');
  assert.deepEqual(errors,[]);
  console.log('PASS',engine.name(),'auto, left, right, selection, cancellation, missing, error, retry, restore, expert');
  }finally{await b.close()}

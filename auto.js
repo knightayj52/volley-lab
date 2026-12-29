@@ -59,7 +59,12 @@ window.quickAnalyze=(()=>{
   const review=attackReview(a);
   if(review)current={clip:a,data:a.data,review};
   if(review)for(const [label,value] of review.intervals)stat(label,value);
-  stat('팔꿈치 각도',m.elbow);stat('골반 상승폭',m.rise);
+  if(review?.joints?.turn)line('도움닫기 후반 → 발 디딤 · 회전 변화량 '+review.joints.turn+' (단일 영상의 깊이 추정).');
+  if(review?.joints?.knee)stat('디딤 무릎 · '+review.joints.kneeNote,review.joints.knee);
+  if(review?.joints?.elbow)stat(review.joints.fit?'팔꿈치 · 윤곽 추정':'타격 팔꿈치 · 2D',review.joints.elbow);
+  else stat('팔꿈치 각도',m.elbow);
+  if(review?.joints?.kneeNote?.includes('가림'))line('다리가 겹칠 때 몇 픽셀의 차이로 무릎 내각이 크게 달라집니다. 양쪽 수치로 좌우 불균형을 판단하지 마세요.','small');
+  stat('골반 상승폭',m.rise);
   if(c.depth&&c.max!=null)stat('어깨 · 골반 각도 차이',c.max+'°');
   if(meta.near){stat('화면상 공 속도',r.speed);stat('비행각',r.angle)}
   if(t.jump!=null)stat('릴리스 → 도약',t.jump+' ms');
@@ -299,7 +304,7 @@ window.quickAnalyze=(()=>{
    const draft={...a,data:{marks:[],points:{},ref:[],fps:a.data.fps,hand:7}};
    const meta=(toss?TossScan:AutoMotion).analyze(draft,frames,balls,at,chosen);
    if(toss){
-    draft.data.ref=a.data.ref.slice();
+    draft.data.ref=a.data.ref.slice();if(a.data.goal)draft.data.goal=a.data.goal;
     const net=TossScan.antenna(background,W,H,small.k);
     a.netCandidate=!basis(draft)?net:undefined;
     a.tossNote=!meta.balls?'공의 비행 구간을 찾지 못했습니다.':M(draft)[2]==null?'공 경로를 찾았지만 양손에서 떨어지는 순간은 미확인입니다.':
@@ -322,6 +327,9 @@ window.quickAnalyze=(()=>{
     await Continuity.recover(draft,meta,trace,target,crop,async f=>{check();await scanAt(f);check()},f=>{progress.value=(f+1)/a.n},(q,dir,r)=>{
      small.ctx.drawImage(v,0,0,W,H);
      return Continuity.armRegion(small.ctx.getImageData(0,0,W,H),background,small.k,q,dir,r);
+    },(p,r,hand)=>{
+     small.ctx.drawImage(v,0,0,W,H);
+     Continuity.reach(small.ctx.getImageData(0,0,W,H),background,small.k,p,r,hand);
     });
    }
    const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.proxy?.peak??M(draft)[2]??meta.set??at;
@@ -356,3 +364,55 @@ window.quickAnalyze=(()=>{
  return {open:a=>run(a),expert:()=>mode(false),simple:()=>simple,render,cue};
 })();
 draw();
+
+// Use the same file and Drive controls for both inputs, retaining the first analysis.
+(()=>{
+ const type=$('pairType'),go=$('pairGo'),box=$('pairDelta');
+ function data(a){
+  const m=a.data.auto?.proxy?comparisonMarks(a):a.data.marks;
+  if(!a.n||![2,4,5].every(i=>Number.isInteger(m[i]))||!(m[2]<m[4]&&m[4]<m[5]))return;
+  return {m,hit:sec(a,m[4]),pre:sec(a,m[4])-sec(a,m[2]),post:sec(a,m[5])-sec(a,m[4])};
+ }
+ function choose(i){
+  if(busy||rec?.state==='recording')return;
+  tab(i);$('simpleMode').click();
+ }
+ $('beforeClip').onclick=()=>choose(2);$('afterClip').onclick=()=>choose(4);
+ go.onclick=()=>{if(busy||go.disabled)return;quickAnalyze.expert();tab(5);seek(twoViews()?1000*viewSpan(2)/(viewSpan(2)+viewSpan(5)):500)};
+ type.onchange=()=>{if(busy)return;stop();if(idx===5)seek(twoViews()&&ready()?1000*viewSpan(2)/(viewSpan(2)+viewSpan(5)):500);refresh()};
+ window.updatePair=()=>{
+  const views=type.value==='views',aa=[clips[2],clips[4]],d=aa.map(data),approx=aa.some(a=>a.data.auto?.proxy);
+  const names=views?['카메라 1','카메라 2']:['이전','이후'];
+  for(const [i,id] of ['beforeClip','afterClip'].entries()){
+   $(id).textContent='AB'[i]+' · '+names[i]+(d[i]?' ✓':'');
+   $(id).classList.toggle('primary',idx===aa[i].i);
+  }
+  go.disabled=!d.every(Boolean)||busy;
+  $('pairHint').textContent='A와 B를 차례로 눌러 각 영상을 기기 또는 Drive에서 여세요. '+aa.map((a,i)=>'AB'[i]+' · '+(a.name||'대기 중')+(a.n&&!d[i]?' (시점 확인 필요)':'')).join(' / ');
+  box.replaceChildren();
+  if(idx!==5||!d.every(Boolean))return;
+  $('pairLab').open=true;
+  const note=t=>{const p=document.createElement('p');p.className='note';p.textContent=t;box.append(p)};
+  const [a,b]=d,delta=(x,y)=>{const n=Math.round((y-x)*1000);return (n>0?'+':'')+n+' ms'};
+  if(approx)note('발이 가려진 영상은 머리의 상승과 하강을 기준으로 합니다. 실제 체공시간과 다를 수 있습니다.');
+  note('타격 후보  A '+a.hit.toFixed(3)+'초  /  B '+b.hit.toFixed(3)+'초');
+  if(views){
+   note('타격을 맞추고 공통 구간을 같은 속도로 재생합니다. 두 시점의 차이는 3D 회전각으로 환산하지 않습니다.');
+   const gap=Math.abs(a.pre-b.pre);
+   note('상승 시작 판정 차이 '+Math.round(gap*1000)+' ms · 종료 판정 차이 '+Math.round(Math.abs(a.post-b.post)*1000)+' ms. '+(gap>.08?'발이 더 잘 보이는 영상에서 시작 시점을 확인하세요.':'두 각도에서 손과 공이 만나는 프레임을 대조하세요.'));
+   for(const [label,keys] of [['팔꿈치',[a,b].map((_,i)=>aa[i].data.hand)],['왼 무릎',[12,12]],['오른 무릎',[13,13]]]){
+    const valid=aa.map((clip,i)=>{const k=keys[i],p=P(clip,d[i].m[4]);return [k,k-2,k-4].every(j=>trusted(p[j]))});
+    if(valid[0]!==valid[1])note(label+' 확인 권장 · 카메라 '+(valid[0]?1:2)+'에서 타격 시점의 세 관절이 보입니다.');
+   }
+  }else{
+   note('이후 − 이전  /  시작 → 타격 '+delta(a.pre,b.pre)+' · 타격 → 종료 '+delta(a.post,b.post)+' · 전체 '+delta(a.pre+a.post,b.pre+b.post));
+   const n=Math.round(100*(b.pre/(b.pre+b.post)-a.pre/(a.pre+a.post)));
+   note('전체 동작 중 타격 비율이 '+(n===0?'같습니다.':Math.abs(n)+'%p '+(n>0?'뒤로':'앞으로')+' 이동했습니다.')+' 토스 높이와 촬영 조건도 함께 확인하세요.');
+  }
+  const tools=$('syncTools');
+  tools.querySelector('p').textContent=views?'공통 구간 · 타격 기준 실시간 동기화':'시작 · 타격 · 종료를 0 · 50 · 100%에 맞춥니다. 구간별 속도가 다릅니다.';
+  tools.querySelector('[data-sync="0"]').textContent=views||approx?'시작':'도약';
+  tools.querySelector('[data-sync="1000"]').textContent=views||approx?'종료':'착지';
+ };
+ updatePair();
+})();

@@ -187,7 +187,7 @@ function attackReview(a){
  const steps=[];
  for(let f=frame(a,Math.max(0,time(take)-1.35));f<take;f++){
   const p=P(a,f),l=p[12],r=p[13],h=p[1];
-  if(![l,r,h].every(trusted))continue;
+  if(!trusted(h)||![l,r].every(q=>trusted(q)||q?.agreed&&!q.filled))continue;
   const floor=Math.max(l.y,r.y),height=floor-h.y;
   if(height>10)steps.push({f,x:h.x,floor,height,width:Math.abs(l.x-r.x)/height});
  }
@@ -224,6 +224,13 @@ function attackReview(a){
 
  if(hit!=null)notes[5].push('타격 후보에서 '+duration(hit,land)+' 뒤입니다.');
  const checks=personalReview(a,frames,peak);
+ const joints=jointReview(a,frames);
+ if(joints.turn)checks[0].detail+=' 디딤 전 회전 변화량 '+joints.turn+' (모델 깊이 추정).';
+ if(joints.knee)checks[1].detail='무릎 '+joints.knee+' ('+joints.kneeNote+'). '+checks[1].detail;
+ if(joints.elbow){
+  checks[4].detail='팔꿈치 약 '+joints.elbow+(joints.fit?' (공 위치와 팔 윤곽 기반 2D 추정). ':' (2D). ')+checks[4].detail;
+  if(joints.fit)checks[4].tip='팔이 펴진 정도는 측면 영상으로 대조하세요. 손목이 가려져 팔꿈치 교정 판단은 보류합니다.';
+ }
  if(checks[3].moment!=null){frames[3]=checks[3].moment;reason[3]='뒤쪽 팔 이동 기준 · 팔꿈치 위치 미확인'}
  const rows=spike.map(([name],i)=>{
   const f=frames[i],range=i===3&&f==null&&hit!=null&&hit>take;
@@ -232,7 +239,7 @@ function attackReview(a){
   const check=checks[i];
   return {name,label,basis,f:range?take:f,tip:check.tip,detail:[...notes[i],check.detail].join(' '),check};
  });
- return {rows,intervals,frames,checks};
+ return {rows,intervals,frames,checks,joints};
 }
 
 // Screen-space comparisons within one attempt. Thresholds flag differences worth
@@ -375,6 +382,56 @@ function personalReview(a,frames,peak){
  });
  if(axisRows.length>=4&&axisRows.length>=.75*(take-plant+1)&&Math.max(...axisRows)-Math.min(...axisRows)<40){
   out[2].detail+=' 어깨·골반 방향 차이 중앙값 '+Math.round(med(axisRows))+'° (모델 깊이 추정).';
+ }
+ return out;
+}
+// This layer never promotes fitted or interpolated points to measured joints.
+function jointReview(a,frames){
+ const [,plant,,,hit]=frames;
+ const out={};
+ const median=v=>v.sort((x,y)=>x-y)[v.length>>1];
+ const inner=(p,j)=>{
+  const set=[p[j-4],p[j-2],p[j]];
+  if(set.some(q=>!q||q.filled))return;
+  const approx=set.some(q=>!trusted(q));
+  if(approx&&!(set[1].fit&&set[2].fit||set[1].agreed&&set[2].agreed))return;
+  const v=parseInt(angle(...set.map(q=>({...q,h:false}))));
+  if(Number.isFinite(v))return {v,approx};
+ };
+ if(plant!=null){
+  const legs=[12,13].map(j=>{
+   const rows=[];
+   for(let f=Math.max(0,plant-1);f<=Math.min(a.n-1,plant+1);f++){
+    const q=inner(P(a,f),j);if(q)rows.push(q);
+   }
+   if(rows.length<2||Math.max(...rows.map(q=>q.v))-Math.min(...rows.map(q=>q.v))>26)return;
+   return {v:median(rows.map(q=>q.v)),approx:rows.some(q=>q.approx)};
+  }).filter(Boolean);
+  if(legs.length){
+   const v=legs.map(q=>q.v).sort((x,y)=>x-y);
+   out.knee=(v.length===2?v.join('–'):v[0])+'°';
+   out.kneeNote=(legs.some(q=>q.approx)?'가림 추정 · 좌우 판정 보류':'2D')+' · '+(legs.length===2?'양쪽 내각 범위':'한쪽 내각');
+  }
+  const start=Math.max(frames[0]??0,frame(a,Math.max(0,sec(a,plant)-.4))),series=[];
+  for(let f=start;f<=plant;f++){
+   const p=P(a,f),b=Lab.axis(p,2,true),h=Lab.axis(p,8,true);
+   if(b!=null&&h!=null&&Math.abs((b-h+540)%360-180)<60)series.push({f,b,h});
+  }
+  if(series.length>=7&&series.length>=.75*(plant-start+1)&&series[0].f<=start+1&&series.at(-1).f>=plant-1){
+   const change=k=>{
+    const v=series.map(q=>(q[k]-series[0][k]+540)%360-180);
+    if(v.some((n,i)=>i&&Math.abs(n-v[i-1])>35))return;
+    return Math.abs(Math.round(median(v.slice(-3))-median(v.slice(0,3))));
+   };
+   const b=change('b'),h=change('h');
+   if(b!=null&&h!=null)out.turn='어깨 '+b+'° · 골반 '+h+'°';
+  }
+ }
+ if(hit!=null){
+  const el=inner(P(a,hit),a.data.hand);
+  if(el&&(!el.approx||P(a,hit)[a.data.hand]?.fit)){
+   out.elbow=el.v+'°';out.fit=el.approx;
+  }
  }
  return out;
 }

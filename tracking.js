@@ -80,7 +80,66 @@ const Continuity=(()=>{
   if(hits.filter(q=>Math.hypot(q.x-u,q.y-v)<s*.42).length<hits.length*.58)return;
   return {x:+(u/k).toFixed(1),y:+(v/k).toFixed(1),h:true};
  }
- async function recover(a,meta,trace,anchor,crop,move,notify,readArm){
+ // Independent scale checks. Require matching shoulders, head and kit before
+ // comparing limbs. Overlap estimates stay hidden from direct measurements.
+ function vote(dst,groups,r,spot){
+  const good=groups.map(group=>group.filter(q=>q[1]&&hip(q)&&distance(q[1],dst[1])<.53*r&&distance(hip(q),spot)<r*.85)
+   .sort((a,b)=>distance(a[1],dst[1])-distance(b[1],dst[1]))[0]).filter(Boolean);
+  for(const k of [6,7,12,13]){
+   const keys=[k-4,k-2,k];
+   const rows=good.filter(q=>keys.every(j=>trusted(q[j]))&&keys.slice(1).every(j=>distance(q[j],q[j-2])<1.65*r&&distance(q[j],q[j-2])>.42*r));
+   let best;
+   for(const q of rows){
+    const members=rows.filter(p=>keys.every(j=>distance(q[j],p[j])<.42*r)&&Math.abs(parseInt(angle(...keys.map(j=>q[j])))-parseInt(angle(...keys.map(j=>p[j]))))<17);
+    if(members.length>=2&&(!best||members.length>best.length))best=members;
+   }
+   if(!best)continue;
+   for(const j of keys.slice(1)){
+    const mean=key=>best.reduce((sum,p)=>sum+p[j][key],0)/best.length;
+    dst[j]={x:mean('x'),y:mean('y'),h:true,a:true,agreed:true};
+   }
+  }
+ }
+ // Fit two projected segments to moving, illuminated pixels between the
+ // shoulder and ball. The ball is a constraint, never a measured wrist.
+ function reach(img,bg,k,p,r,hand){
+  const ball=p[0],head=p[1],sh=p[hand-4];
+  if(!ball||!sh||!head||ball.y>=head.y||bg.length<4)return;
+  const d=distance(ball,sh);
+  if(d<1.42*r||d>3.32*r)return;
+  const ux=(ball.x-sh.x)/d,uy=(ball.y-sh.y)/d;
+  const support=(x,y)=>{
+   const X=Math.round(x*k),Y=Math.round(y*k);
+   if(X<0||X>=img.width||Y<0||Y>=img.height)return 0;
+   const i=4*(Y*img.width+X),R=img.data[i],G=img.data[i+1],B=img.data[i+2];
+   return +(R>103&&G>70&&R>B*1.05&&G>B*.85&&R>G&&bg.filter(v=>Math.abs(R-v[i])+Math.abs(G-v[i+1])+Math.abs(B-v[i+2])>70).length>=3);
+  };
+  function strip(a,b){
+   let n=0;
+   for(let i=1;i<=8;i++)for(let j=-2;j<=2;j++){
+    const t=i/9,z=j*r*.059;
+    n+=support(a.x+(b.x-a.x)*t-uy*z,a.y+(b.y-a.y)*t+ux*z);
+   }
+   return n/40;
+  }
+  let best;
+  for(let j=-8;j<=8;j++)for(let l=4;l<=6;l++){
+   const bend=j*r*.075;
+   const e={x:sh.x+ux*(d-.47*r)*l/10-uy*bend,y:sh.y+uy*(d-.47*r)*l/10+ux*bend};
+   const w={x:ball.x+(e.x-ball.x)*.47*r/distance(e,ball),y:ball.y+(e.y-ball.y)*.47*r/distance(e,ball)};
+   const arm=distance(e,sh),fore=distance(w,e);
+   if(Math.min(arm,fore)<r*.53||Math.max(arm,fore)>r*1.46||distance(e,head)<r*.48)continue;
+   const a=strip(sh,e),b=strip(e,w);
+   if(a<.16||b<.37)continue;
+   const score=a+b-.2*Math.abs(arm-fore)/r;
+   if(!best||score>best.score)best={score,e,w};
+  }
+  if(best){
+   p[hand-2]={...best.e,a:true,h:true,fit:true};
+   p[hand]={...best.w,a:true,h:true,fit:true};
+  }
+ }
+ async function recover(a,meta,trace,anchor,crop,move,notify,readArm,fit){
   const r=anchor.radius,alt=meta.proxy;
   bridge(trace,r,a.data.fps);
   const keys=Object.keys(trace).map(Number).sort((a,b)=>a-b);
@@ -123,6 +182,11 @@ const Continuity=(()=>{
      const patch=readArm(q,dir,r);
      if(patch)spot.rear=patch;
     }
+    if(close&&!spot.h&&f>=alt.take-lead&&f<=alt.land+Math.round(.14*a.data.fps)){
+     const groups=[[q],...[[6.6,-.14],[8,-.18]].map(([size,offset])=>crop(spot.x,spot.y+r*offset,r*size).map(b=>b.points))];
+     vote(dst,groups,r,spot);
+     if(alt.hit!=null&&Math.abs(f-alt.hit)<=Math.ceil(.06*a.data.fps))fit(dst,r,a.data.hand);
+    }
     direct++;
    }
    // The patch center is tracked separately from anatomical landmarks.
@@ -149,6 +213,20 @@ const Continuity=(()=>{
     out[f][j]={x:b.x+(e.x-b.x)*d,y:b.y+(e.y-b.y)*d,h:true,a:true,filled:true};
    }
   }
+  // Near impact a forearm below the chest can belong to the foreground
+  // setter. Never connect an unsupported wrist to a fitted contact.
+  for(const f of keys){
+   const p=out[f];
+   if(f<alt.take||f>alt.land)continue;
+   for(const j of [6,7,12,13]){
+    const w=p[j];
+    if(!w?.h||w.fit||w.filled)continue;
+    const collision=alt.hit!=null&&Math.abs(f-alt.hit)<=Math.ceil(.075*a.data.fps);
+    if((j<=7&&collision&&j===a.data.hand)||(!w.agreed&&j>=12&&trace[f].h)){
+     delete p[j];delete p[j-2];
+    }
+   }
+  }
   for(const [f,p] of Object.entries(out))a.data.points[f]=p;
   for(const [f,p] of Object.entries(a.data.points))if(!out[f]&&+f>keys[0]&&+f<keys.at(-1)){
    for(let j=1;j<=13;j++)delete p[j];
@@ -158,5 +236,5 @@ const Continuity=(()=>{
   meta.frames=Object.values(a.data.points).filter(p=>p[1]&&!p[1].filled).length;
   meta.filled=Object.values(a.data.points).filter(p=>p[1]?.filled).length;
  }
- return {kit,distance,recover,armRegion};
+ return {kit,distance,recover,armRegion,reach,vote};
 })();
