@@ -165,16 +165,23 @@ $('pickPlayer').onclick=()=>{
 $('overlays').onclick=()=>{if(!busy){showOverlays=!showOverlays;refreshAI();draw()}};
 $('cancelAI').onclick=()=>{abortPose=true;$('promptAI').textContent='분석을 중단하고 있습니다.'};
 function moveTo(a,f){
- const v=a.v,lo=sec(a,f),hi=f<a.n-1?sec(a,f+1):v.duration;
+ const v=a.v,{lo,hi}=frameWindow(a,f);
+ if(!(hi>lo))return Promise.reject(Error('seek'));
  const ready=()=>!v.seeking&&v.readyState>=2&&v.currentTime>=lo-.0001&&v.currentTime<hi;
  if(ready()){a.f=f;return Promise.resolve()}
  return new Promise((ok,no)=>{
-  const clear=()=>{clearTimeout(timer);clearInterval(poll);v.removeEventListener('seeked',done)};
-  const done=()=>{if(ready()){clear();ok()}};
-  const timer=setTimeout(()=>{clear();no(Error('seek'))},6000);
-  const poll=setInterval(done,80);
-  v.addEventListener('seeked',done);
-  try{place(a,f)}catch(e){clear();no(e)}
+  let attempts=0;
+  function clear(){clearTimeout(timer);clearInterval(poll);v.removeEventListener('seeked',done);v.removeEventListener('loadeddata',done)}
+  function done(){if(ready()){clear();a.f=f;ok()}}
+  function seekPart(part){try{place(a,f,part)}catch{clear();no(Error('seek'))}}
+  const timer=setTimeout(()=>{clear();no(Error('seek'))},4000);
+  const poll=setInterval(()=>{
+   if(ready())return done();
+   // Some players round to a boundary, or never dispatch the first seeked.
+   if(++attempts===6||attempts===20)seekPart(v.currentTime>=hi ? .2 : .8);
+  },80);
+  v.addEventListener('seeked',done);v.addEventListener('loadeddata',done);
+  seekPart(.5);
  })
 }
 $('estimate').onclick=async()=>{

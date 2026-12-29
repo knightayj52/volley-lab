@@ -79,6 +79,8 @@ window.quickAnalyze=(()=>{
   ];
   for(const [name,note,good] of signals)summary.append(tag('span',name+' · '+note,good?'solid':'limited'));
   body.append(summary);
+  if(meta.skipped)line('읽지 못한 '+meta.skipped+'프레임을 제외하고 분석했어요.','small');
+  if(a.previewFailed)line('분석을 마쳤어요. 자동 이동이 안 되면 탐색 막대로 원하는 장면을 확인하세요.','small');
   if(review)for(const [label,value] of review.intervals)stat(label,value);
   if(review?.joints?.turn)more('도움닫기 후반 → 발 디딤 · 회전 변화량 '+review.joints.turn+' (단일 영상의 깊이 추정).');
   if(review?.joints?.knee)stat('디딤 무릎 · '+review.joints.kneeNote,review.joints.knee);
@@ -168,10 +170,10 @@ window.quickAnalyze=(()=>{
   $('autoHeading').textContent=title;$('autoMessage').textContent=note;
   if(pct==null)progress.removeAttribute('value');else progress.value=pct;
  }
- function choose(list,v,task){
+ function choose(list,v,task,picture=v){
   const canvas=$('peopleFrame'),ctx=canvas.getContext('2d'),k=Math.min(1,1200/v.videoWidth);
   canvas.width=Math.round(v.videoWidth*k);canvas.height=Math.round(v.videoHeight*k);
-  ctx.drawImage(v,0,0,canvas.width,canvas.height);
+  ctx.drawImage(picture,0,0,canvas.width,canvas.height);
   $('people').hidden=false;progress.hidden=true;
   status(isAttack(idx)?'내 번호를 선택하세요':'토스를 올리는 세터를 선택하세요','분석할 선수 한 명만 누르세요.');
   const buttons=$('playerChoices');buttons.replaceChildren();
@@ -202,7 +204,7 @@ window.quickAnalyze=(()=>{
   stop();busy=true;
   const task=job={cancelled:false},start=frame(a,a.v.currentTime),original=a.v.onseeked,v=a.v;
   const check=()=>{if(task.cancelled||a!==s)throw Error('cancel')};
-  a.issue='';a.detail='';v.onseeked=null;selected=null;
+  a.issue='';a.detail='';a.previewFailed=false;v.onseeked=null;selected=null;
   $('scanFrame').hidden=true;
   // Reuse the already loaded local blob, including for Drive files.
   async function reloadSource(){
@@ -213,12 +215,28 @@ window.quickAnalyze=(()=>{
      v.addEventListener('loadeddata',done);v.load();
     });
   }
+  let reader,picture=v;
+  const skipped=new Set();
   async function scanAt(f){
-   try{await moveTo(a,f)}catch(err){
-    check();if(err.message!=='seek'||task.recovered||!v.src.startsWith('blob:'))throw err;
-    task.recovered=true;
-    await reloadSource();
-    check();await moveTo(a,f);
+   check();
+   try{
+    if(!reader)await moveTo(a,f);
+    else{picture=await reader.get(f);a.f=f;return}
+   }catch(err){
+    check();
+    if(!reader&&err.message!=='seek')throw err;
+    // A different decoder can recover a failed player without asking for the file again.
+    status('영상 읽기 재시도 중',(f+1)+'번째 화면을 별도로 읽고 있습니다.');
+    if(!reader&&a.file){
+     reader=await FilmSource.open(a,$('stage'),check);
+     try{picture=await reader.get(f);a.f=f;return}catch{check()}
+    }
+    reader?.close();reader=null;picture=v;
+    if(!task.recovered&&v.src.startsWith('blob:')){
+     task.recovered=true;
+     await reloadSource();check();
+    }
+    await moveTo(a,f);
    }
    // A seeked event may precede presentation of the decoded frame. Drawing
    // immediately can duplicate a previous ball position on a second scan.
@@ -262,7 +280,7 @@ window.quickAnalyze=(()=>{
    function crop(x,y,side,trim=false){
     const l=x-side/2,t=y-side/2;
     tileCtx.fillStyle='#333';tileCtx.fillRect(0,0,352,352);
-    tileCtx.drawImage(v,l,t,side,side,0,0,352,352);
+    tileCtx.drawImage(picture,l,t,side,side,0,0,352,352);
     if(trim&&typeof trim==='object'){
      const b=352*trim.half/side;
      if(trim.top)tileCtx.fillRect(0,0,352,176-352*trim.top/side);
@@ -295,7 +313,7 @@ window.quickAnalyze=(()=>{
    const tiled=Math.max(w,h)>460;
    for(const f of samples){
     check();await scanAt(f);check();
-    large.ctx.drawImage(v,0,0,large.node.width,large.node.height);
+    large.ctx.drawImage(picture,0,0,large.node.width,large.node.height);
     small.ctx.drawImage(large.node,0,0,W,H);background.push(small.ctx.getImageData(0,0,W,H).data);
     let options=candidates(model.detect(large.node),w,h);
     if(tiled){
@@ -312,7 +330,7 @@ window.quickAnalyze=(()=>{
    }
    if(group.length>1){
     await scanAt(at);check();
-    chosen=await choose(group,v,task);check();
+    chosen=await choose(group,v,task,picture);check();
     $('people').hidden=true;progress.hidden=false;
    }
    const detect=AutoMotion.detector(W,H,small.k,background);
@@ -326,8 +344,15 @@ window.quickAnalyze=(()=>{
    let last=target,vx=0,vy=0,missing=0;
    a.f=-1;
    for(const [step,f] of order.entries()){
-    check();await scanAt(f);check();
-    large.ctx.drawImage(v,0,0,large.node.width,large.node.height);
+    check();
+    try{await scanAt(f)}catch(err){
+     check();
+     if(err.message!=='seek'||f===at||skipped.size>=Math.min(3,Math.ceil(a.n*.02)))throw err;
+     // A missing image is a gap. Never assign the previous player's pixels to this time.
+     skipped.add(f);frames[f]=[];balls[f]=[];missing++;continue;
+    }
+    check();
+    large.ctx.drawImage(picture,0,0,large.node.width,large.node.height);
     small.ctx.drawImage(large.node,0,0,W,H);
     const img=small.ctx.getImageData(0,0,W,H);
     if(f===at-1){last=target;vx=vy=missing=0}
@@ -362,7 +387,7 @@ window.quickAnalyze=(()=>{
      chosen=match;
     }
     if(!chosen&&list.length>1){
-     monitor.hidden=true;at=f;chosen=await choose(list,v,task);check();
+     monitor.hidden=true;at=f;chosen=await choose(list,v,task,picture);check();
      $('people').hidden=true;progress.hidden=false;
     }
     if(step%3===0||step===a.n-1){
@@ -378,7 +403,7 @@ window.quickAnalyze=(()=>{
    }
    check();
    if(!chosen){at=AutoMotion.featured(frames);if(at<0)throw Error('missing');chosen=frames[at][0]}
-   const draft={...a,data:{marks:[],points:{},ref:[],fps:a.data.fps,hand:7}};
+   const draft={...a,scanImage:()=>picture,data:{marks:[],points:{},ref:[],fps:a.data.fps,hand:7}};
    if(motion)balls.patches=motion.frames;
    const meta=(toss?TossScan:AutoMotion).analyze(draft,frames,balls,at,chosen);
    if(toss){
@@ -403,10 +428,10 @@ window.quickAnalyze=(()=>{
    if(tracker&&meta.proxy&&!toss){
     status('겹친 선수 다시 구분 중','선택한 선수의 옷 색과 이동 경로를 비교합니다.');
     await Continuity.recover(draft,meta,trace,target,crop,async f=>{check();await scanAt(f);check()},f=>{progress.value=(f+1)/a.n},(q,dir,r)=>{
-     small.ctx.drawImage(v,0,0,W,H);
+     small.ctx.drawImage(picture,0,0,W,H);
      return Continuity.armRegion(small.ctx.getImageData(0,0,W,H),background,small.k,q,dir,r);
     },(p,r,hand,spot,prev,near)=>{
-     small.ctx.drawImage(v,0,0,W,H);
+     small.ctx.drawImage(picture,0,0,W,H);
      const pixels=small.ctx.getImageData(0,0,W,H);
      if(near)Continuity.reach(pixels,background,small.k,p,r,hand);
      Continuity.legs(pixels,background,small.k,p,r,spot,prev);
@@ -423,7 +448,14 @@ window.quickAnalyze=(()=>{
     }
    }
    const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.proxy?.peak??M(draft)[2]??meta.set??at;
-   await scanAt(resultFrame);check();
+   // Do not discard completed measurements just because preview seeking failed.
+   reader?.close();reader=null;
+   try{await moveTo(a,resultFrame)}catch(err){
+    if(err.message!=='seek')throw err;
+    a.f=frame(a,v.currentTime);a.previewFailed=true;
+   }
+   check();
+   if(skipped.size)meta.skipped=skipped.size;
    checkpoint();a.data=draft.data;a.data.auto=meta;
    a.loop=null;contactTarget=null;aiming=false;zoom=false;
    a.anchor={x:chosen.x,y:chosen.y,f:at};
@@ -433,8 +465,9 @@ window.quickAnalyze=(()=>{
   }catch(e){
    const issue=e.message==='seek'?'영상 이동을 완료하지 못했습니다':e.message==='cancel'?'분석을 중단했습니다':e.message==='missing'?'선수를 찾지 못했습니다':stage==='model'?'분석 모델을 열지 못했습니다':'영상을 분석하지 못했습니다';
    a.issue=issue;
-   a.detail=e.message==='seek'?'기존 결과를 유지했습니다. 같은 영상에서 다시 분석을 눌러 주세요.':e.message==='cancel'?'영상을 유지했습니다. 원할 때 다시 분석하세요.':e.message==='missing'?'선수 몸통이 크게 보이는 영상을 사용하거나 전문가 모드에서 선수를 선택하세요.':stage==='model'?'인터넷 연결과 브라우저를 확인한 뒤 다시 시도하세요.':'짧은 H.264 MP4 영상으로 다시 시도하세요.';
+   a.detail=e.message==='seek'?'원본 화면을 읽지 못했어요. 현재 영상을 유지했습니다. 다시 시도해도 멈추면 H.264 MP4 사본을 열어 주세요.':e.message==='cancel'?'영상을 유지했습니다. 원할 때 다시 분석하세요.':e.message==='missing'?'선수 몸통이 크게 보이는 영상을 사용하거나 전문가 모드에서 선수를 선택하세요.':stage==='model'?'인터넷 연결과 브라우저를 확인한 뒤 다시 시도하세요.':'짧은 H.264 MP4 영상으로 다시 시도하세요.';
   }finally{
+   reader?.close();
    if(a.issue&&a===s)try{await moveTo(a,finalFrame)}catch{a.f=frame(a,v.currentTime)}
    clearTimeout(timer);job=null;busy=false;v.onseeked=original;
    $('peopleFrame').onclick=null;$('peopleFrame').width=1;$('playerChoices').replaceChildren();

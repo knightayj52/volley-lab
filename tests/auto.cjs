@@ -142,7 +142,19 @@ async function suite(engine){
   const out=jointReview(a,frames);
   return out.fit&&out.elbow==='155–170°';
  }));
+ // The visible player's seek fails midway. An independent reader must finish the scan.
+ await p.evaluate(()=>{
+  window.seekCount=0;window.realMove=moveTo;
+  moveTo=async (a,f)=>{
+   if(a===s&&f===13&&!window.seekCount){window.seekCount++;throw Error('seek')}
+   return window.realMove(a,f);
+  };
+ });
  await upload('one');await done();
+ assert(await p.evaluate(()=>{
+  moveTo=window.realMove;
+  return window.seekCount===1&&!s.issue&&s.data.auto&&!document.querySelector('.filmSource');
+ }),'failed seek recovery');
  let result=await snap();console.log(engine.name(),result);
  assert(result.meta?.near&&result.meta.balls>=30&&result.marks[4]>=19&&result.marks[4]<=23&&result.apex!=null);
  assert(await p.isVisible('#autoReport'));

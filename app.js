@@ -377,7 +377,16 @@ $('hint').textContent=busy?'추적 중 · 완료 후 자동 추정 위치를 확
 if(contactMode())$('hint').textContent='손과 공이 맞닿은 곳을 눌러 접촉점을 기록하세요.';
 if(!cmp()){let i=preview>=0?preview:Math.max(0,phaseAt(s));Array.from($('phases').children).forEach((x,j)=>x.classList.toggle('active',j===i));$('coachTitle').textContent=modes()[i][0]+' · 일반 코칭';$('coachText').textContent=modes()[i][2]}if(!window.quickAnalyze?.simple()||s.data.auto&&!busy)graph()}
 function refresh(){window.ballCorrection?.render();window.updatePair?.();window.quickAnalyze?.render();window.filmUI?.();window.vault?.change();if(typeof refreshAI==='function')refreshAI();stats();phases();draw();$('fps').value=s.data.fps;$('hand').value=s.data.hand;$('fps').disabled=!!s.pts;$('fpsNote').textContent=s.pts?'영상의 프레임별 표시 시각을 사용합니다.':'고정 프레임 간격으로 추정합니다. 영상 속성에 표시된 FPS를 확인하세요.'}
-function place(a,f){a.f=clamp(Math.round(f),0,a.n-1);a.v.currentTime=sec(a,a.f)+.25*((a.f<a.n-1?sec(a,a.f+1):a.v.duration)-sec(a,a.f))}
+function frameWindow(a,f){
+ const lo=sec(a,f),end=a.v.duration;
+ const hi=f<a.n-1?Math.min(end,sec(a,f+1)):end;
+ return {lo,hi};
+}
+function place(a,f,part=.5){
+ a.f=clamp(Math.round(f),0,a.n-1);
+ const {lo,hi}=frameWindow(a,a.f);
+ if(hi>lo)a.v.currentTime=lo+part*(hi-lo);
+}
 function seek(f){if(!ready()||busy)return;preview=-1;if(cmp()){progress=clamp(f/1000,0,1);for(let a of pair())place(a,syncFrame(a,progress))}else place(s,f);draw()}
 function stop(){if(s)delete s.reviewEnd;cancelAnimationFrame(ticket);playing=false;clips.forEach(a=>a.v.pause());$('play').textContent='▶ 재생';if(rec?.state==='recording')rec.stop()}
 function loopReached(a){
@@ -405,7 +414,13 @@ function boxes(i,end){let a={};while(i+8<=end){let z=d.getUint32(i);if(z<8||i+z>
 for(let tr of boxes(0,d.byteLength).trak||[]){let md=boxes(...boxes(...tr).mdia[0]);if(str(d,md.hdlr[0][0]+8)!=='vide')continue;let p=md.mdhd[0][0],rate=d.getUint32(p+(d.getUint8(p)?20:12)),st=boxes(...boxes(...md.minf[0]).stbl[0]);
 function vals(type){let arr=[];if(!st[type])return arr;let [i,e]=st[type][0],signed=type==='ctts'&&d.getUint8(i)===1;
 for(i+=8;i+8<=e;i+=8){let k=d.getUint32(i),v=signed?d.getInt32(i+4):d.getUint32(i+4);if(k+arr.length>1500000)throw Error();while(k--)arr.push(v)}return arr}
-let lens=vals('stts'),off=vals('ctts'),t=0,times=lens.map((v,i)=>{let x=t+(off[i]||0);t+=v;return x/rate});if(inspect)return inspect({d,st,track:boxes(...tr),boxes,str,times});let pts=times.sort((x,y)=>x-y),o=pts[0];if(pts.length&&rate>0&&Math.abs(duration-t/rate)<.05)return pts.map(x=>x-o)}
+let lens=vals('stts'),off=vals('ctts'),t=0,times=lens.map((v,i)=>{let x=t+(off[i]||0);t+=v;return x/rate});if(inspect)return inspect({d,st,track:boxes(...tr),boxes,str,times});let pts=times.sort((x,y)=>x-y),o=pts[0];if(pts.length&&rate>0&&Math.abs(duration-t/rate)<.05){
+ // MOV edit lists can leave a sample exactly at (or past) the playable end.
+ // A zero-width time interval cannot be sought. Keep all preceding indices.
+ while(pts.length>1&&pts.at(-1)-o>=duration-.0001)pts.pop();
+ if(pts.some((x,i)=>i&&x<=pts[i-1]))return;
+ return pts.map(x=>x-o);
+}}
 }pos+=n}}
 async function openVideo(file,restore=false){if(!file||busy)return;if(cmp())return say('먼저 개별 영상 탭을 선택하세요.');stop();let old=s,a=blank(idx),v=a.v;a.name=file.name;a.file=file;if(window.vault?.pending(old))return say("저장 대기 중입니다. 완료 후 열거나 자동 저장을 꺼 주세요.");if(old.n&&!confirm('현재 탭의 영상과 표시한 좌표를 교체할까요?'))return;
 let url=URL.createObjectURL(file);busy=true;try{

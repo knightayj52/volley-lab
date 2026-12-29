@@ -129,7 +129,7 @@ const Precision=(()=>{
     const p=P(a,f),m=hip(p);if(!m||m.h||obs[f])continue;
     await seek(f);
     const left=Math.floor(m.x-5.5*r),top=Math.floor(m.y-5*r),d=tile.width;
-    ctx.clearRect(0,0,d,d);ctx.drawImage(v,-left,-top);
+    ctx.clearRect(0,0,d,d);ctx.drawImage(a.scanImage?.()??v,-left,-top);
     obs[f]=sole({data:ctx.getImageData(0,0,d,d).data,width:d,height:d,left,top},p,r);
    }
   }
@@ -161,7 +161,7 @@ const Precision=(()=>{
    const p=P(a,f);if(!p[0]||!p[1]||!p[k-4]||!p[k]?.h)continue;
    await seek(f);
    const {width,height}=small.node;
-   small.ctx.drawImage(v,0,0,width,height);
+   small.ctx.drawImage(a.scanImage?.()??v,0,0,width,height);
    const img=small.ctx.getImageData(0,0,width,height);
    const opts=[];
    for(const factor of [.79,.87,.95]){
