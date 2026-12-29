@@ -309,3 +309,5 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 .simple .stage.portrait:not(:fullscreen){max-height:52svh;max-width:min(100%,41.6svh)}
 .simple.waitingVideo .grid aside{display:block}
 @media(max-width:430px){.simple .actions{width:100%;justify-content:flex-end}.simple header{gap:4px}.simple header button{min-height:34px}.simple #takeaway{padding:15px}}
+#takeaway .arcLink{color:#ffdf83;background:#121119;border:1px solid #665147;width:100%;margin-bottom:10px;font-size:13px}
+#liveCoach .observed,#autoCard .observed{display:block;color:#7de6d3;font-weight:700;font-size:14px;line-height:1.4}

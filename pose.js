@@ -70,7 +70,7 @@ function attackChart(a,frames){
  }
  const origin=series.find(q=>q.f===take);
  if(!origin||series.length<5)return false;
- const proxy=a.data.auto?.proxy;
+ const proxy=a.data.auto?.proxy&&!a.data.auto.proxy.shoe;
  $('graphHead').textContent='고관절 높이 변화';
  $('graphUnit').textContent=(proxy?'상승 시작':'도약')+' 기준 · px';
  $('graphNote').textContent='5프레임 중앙값 · 점선은 추정 · 그래프를 누르면 해당 시점으로 이동합니다.';

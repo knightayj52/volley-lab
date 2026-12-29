@@ -25,7 +25,10 @@ window.quickAnalyze=(()=>{
   if(shown===row)return;
   shown=row;box.hidden=!row;
   Array.from($('jumpStrip').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(!!row&&info.rows[i]===row)));
-  if(row){const [title,fact,tip]=courtCue(s,info,info.rows.indexOf(row));box.replaceChildren(tag('b',row.name+' · '+row.label+'　'+title),tag('div',fact),tag('p',tip))}
+  if(row){const [title,fact,tip]=courtCue(s,info,info.rows.indexOf(row));box.replaceChildren(tag('b',row.name+' · '+row.label+'　'+title),tag('div',fact),tag('p',tip));
+   const extra=stageEvidence(s,info,info.rows.indexOf(row));
+   if(extra)box.append(tag('small',extra,'observed'));
+  }
  }
  function render(){
   current=selected=shown=null;
@@ -75,7 +78,7 @@ window.quickAnalyze=(()=>{
   if(meta.near){stat('화면상 공 속도',r.speed);stat('비행각',r.angle)}
   if(t.jump!=null)stat('릴리스 → 도약',t.jump+' ms');
   const alt=meta.proxy;
-  if(alt)more('발이 가려져 머리 움직임으로 도약과 착지 구간을 추정했습니다. 실제 체공시간과 다를 수 있습니다.','small');
+  if(alt)more(alt.shoe?'신발 하단이 바닥에서 멀어지고 돌아오는 시점으로 추정했습니다. 겹친 발의 실제 접촉과 차이가 날 수 있습니다.':'발이 가려져 머리 움직임으로 도약과 착지 구간을 추정했습니다. 실제 체공시간과 다를 수 있습니다.','small');
   evidence.append(grid);
   jump('토스 후보',meta.set);jump('릴리스',a.data.release);jump('공 정점',a.data.apex);
   if(alt)jump('머리 정점',alt.peak);else jump('골반 정점',m.peak);
@@ -108,7 +111,13 @@ window.quickAnalyze=(()=>{
    };
    save.onclick=()=>$('makeFilm').click();
    tools.append(playCut,save);panel.append(tools);
-   panel.append(tag('small',alt?'단일 카메라 추정 · 발이 가려져 머리 높이를 기준으로 삼았어요.':'단일 카메라 추정치 · 점선은 가려진 관절입니다.'));
+   const strikeFrame=review.frames[4];
+   if(strikeFrame!=null&&P(a,strikeFrame)[0]&&meta.balls>=4){
+    const arc=tag('button','공 궤적 보기  ·  노랑은 토스, 분홍은 타격 후','arcLink');
+    arc.onclick=()=>{if(busy||s!==a)return;stop();zoom=false;selected=review.rows[4];seek(strikeFrame);$('stage').scrollIntoView({block:'start'})};
+    panel.append(arc);
+   }
+   panel.append(tag('small',alt?.shoe?'단일 카메라 추정 · 신발 기준 체공 약 '+(sec(a,alt.land)-sec(a,alt.take)).toFixed(2)+'초':alt?'단일 카메라 추정 · 발이 가려져 머리 높이를 기준으로 삼았어요.':'단일 카메라 추정치 · 점선은 가려진 관절입니다.'));
    if(!alt&&!meta.near&&hit!=null)line('공 접촉 미확인 · 손목 최고점 기준입니다.','small');
    line('내 동작 분석 · '+review.checks.filter(c=>c.tip).length+' / 6개 관찰'+(a.data.auto?.proxy?' · 대체 지표 포함':''),'h3');
    line('단계를 누르면 장면이 멈춥니다. 점선은 가림 추정입니다.','small');
@@ -121,6 +130,8 @@ window.quickAnalyze=(()=>{
     const short=tag('button',row.name);short.append(tag('span',row.label));short.disabled=b.disabled;short.onclick=b.onclick;
     strip.append(short);
     card.append(b,tag('b',title,'reviewFound'),tag('p',tip,'reviewTip'));
+    const evidenceText=stageEvidence(a,review,i);
+    if(evidenceText)card.append(tag('small',evidenceText,'observed'));
     more(row.name+' · '+row.basis+' / '+row.detail);
     body.append(card);
    }
@@ -131,7 +142,7 @@ window.quickAnalyze=(()=>{
    if(meta.near&&r.offset)more('공 중심은 타격 어깨 기준 '+r.offset+'입니다.');
   }else if(alt){
    more(alt.hit!=null?'공이 내려오다가 방향이 바뀌는 순간을 타격 후보로 잡았습니다. 손과 공의 접촉은 확인되지 않았습니다.':'공의 하강 구간에서 머리가 올라가는 동작이 보입니다. 타격 시점은 확인되지 않았습니다.');
-   more('선수가 겹친 구간의 관절은 점선으로 표시하거나 생략했습니다. 머리 높이로 추정한 시간은 실제 체공시간과 다를 수 있습니다.','small');
+   more('점선은 추정 위치입니다. 무릎 범위는 디딤 전후 양쪽 화면 내각을 모은 값이고, 팔꿈치 윤곽 범위는 여러 후보를 비교한 값입니다. 실제 관절의 회전각과 다를 수 있습니다.','small');
   }else if(meta.set!=null)more('두 손에서 공이 위로 멀어지는 장면입니다. 백토스 목표와 두 영상 비교는 전문가 모드에서 확인하세요.');
   else line('도약부터 착지까지 이어지는 공격을 확인하지 못했습니다. 선수의 몸 전체가 보이고 카메라가 고정된 장면에서 더 잘 동작합니다.');
   if(meta.frames<a.n*.65)line('선수 추적이 끊긴 구간이 있습니다. 선수들이 겹치지 않는 짧은 장면으로 다시 시도해 보세요.');
@@ -191,6 +202,13 @@ window.quickAnalyze=(()=>{
     });
     check();await moveTo(a,f);
    }
+   // A seeked event may precede presentation of the decoded frame. Drawing
+   // immediately can duplicate a previous ball position on a second scan.
+   await new Promise(resolve=>{
+    const id=requestAnimationFrame(()=>{clearTimeout(limit);resolve()});
+    const limit=setTimeout(()=>{cancelAnimationFrame(id);resolve()},80);
+   });
+   check();a.f=f;
   }
   $('people').hidden=true;progress.hidden=false;
   status('분석 모델 준비 중','영상을 이 기기에서 처리합니다. 처음 실행하면 시간이 조금 걸립니다.');
@@ -424,7 +442,7 @@ draw();
   $('pairLab').open=true;
   const note=t=>{const p=document.createElement('p');p.className='note';p.textContent=t;box.append(p)};
   const [a,b]=d,delta=(x,y)=>{const n=Math.round((y-x)*1000);return (n>0?'+':'')+n+' ms'};
-  if(approx)note('발이 가려진 영상은 머리의 상승과 하강을 기준으로 합니다. 실제 체공시간과 다를 수 있습니다.');
+  if(approx)note('신발 하단을 찾으면 신발 기준, 찾지 못하면 머리의 상승과 하강 기준입니다. 실제 체공시간과 다를 수 있습니다.');
   note('타격 후보  A '+a.hit.toFixed(3)+'초  /  B '+b.hit.toFixed(3)+'초');
   if(views){
    note('타격을 맞추고 공통 구간을 같은 속도로 재생합니다. 두 시점의 차이는 3D 회전각으로 환산하지 않습니다.');

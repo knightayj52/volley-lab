@@ -122,7 +122,10 @@
   segment(a.v.duration<=12?0:left,a.v.duration<=12?a.v.duration:right,false);
   segment(left,right,true);
   if(review&&review.frames[4]!=null){
-   const t0=t(review.frames[4]);
+   const f=review.frames[4];
+   if(P(a,f)[0]&&[1,2,3].some(d=>P(a,f+d)[0])&&[1,2,3].some(d=>P(a,f-d)[0]))
+    sequence.push({f,ms:4200,wide:true,hold:true});
+   const t0=t(f);
    segment(Math.max(left,t0-.66),Math.min(right,t0+.55),false);
   }
   sequence.push({f:review?review.rows[lesson(a,review).focus].f:center,ms:review?5500:3400,summary:true});
@@ -159,17 +162,28 @@
   zoom=!!(attack&&(slow||summary)&&cameraCenter(a));
   if(C.width!==960||C.height!==h/7*10){C.width=960;C.height=h/7*10;}
   ctx.fillStyle='#06070a';ctx.fillRect(0,0,C.width,C.height);
-  view(a,0,960,true,review?(summary?book.lesson.focus:row?review.rows.findIndex(q=>q.name===row.name):-1):null);
+  view(a,0,960,true,review?(summary?book.lesson.focus:row?review.rows.findIndex(q=>q.name===row.name):-1):null,item.wide);
   c.drawImage(C,24,80,672,h);
   rect(24,bottom,672,5,'#392431');rect(24,bottom,672*ratio,5,accent);
   label(fmt(sec(a,f))+'   /   F'+(f+1),28,bottom+37,22,muted);
   label(summary?'분석 요약':hold?'정지 해설':slow?'0.25×   느린 화면':'1×   전체 흐름',510,bottom+37,22,accent,700,180);
   if(review){
+   if(item.wide){
+    label('공의 궤적  /  타격 전후',36,795,29,accent);
+    label('토스',36,861,38,'#ffdb50');label('→',150,861,36,white);label('타격 후',222,861,38,'#ff789d');
+    wrap('노란 선이 분홍 선으로 바뀌는 곳이 타격 후보예요.',920,28,muted,2);
+    rect(24,987,672,142,'#301a29');
+    wrap('공이 내려온 길과 타격 후 날아간 방향을 한 화면에서 비교해 보세요.',1034,30,white,3);
+    label('단일 카메라 추정치   ·   점선은 가림 또는 짧은 추적 공백',30,1170,21,muted);
+    return;
+   }
    const {positive,focus,cue}=book.lesson;
    const i=row?review.rows.findIndex(q=>q.name===row.name):-1;
    const [title,fact,tip]=i>=0?courtCue(a,review,i):cue;
    const heading=summary?'다음 연습  /  '+review.rows[focus].name:i>=0?'0'+(i+1)+'   '+row.name:slow?'느린 화면으로 확인하세요':'이번 공격에서 볼 점';
    label(heading,36,795,29,accent);
+   const measure=stageEvidence(a,review,summary?focus:i);
+   if(measure)label(measure,310,795,25,ice,700,379);
    wrap(title,854,38,white,2);
    wrap(summary&&positive&&positive[0]!==title?'유지할 점  ·  '+positive[0]:fact,920,28,muted,2);
    rect(24,987,672,142,'#301a29');
@@ -197,7 +211,7 @@
   label($('graphHead').textContent,27,981,22);
   label($('graphUnit').textContent,332,981,17,muted,500,360);
   c.drawImage(G,22,992,676,135);
-  label(attack?(review?(a.data.auto?.proxy?'머리 움직임 기준 · 실제 체공시간과 다를 수 있습니다.':'도약부터 착지까지 · 원본 시간 기준'):'파랑 · 관절과 골반    분홍 · 손목    점선 · 추정 또는 가림'):o.ideal?'흰 점선 · 기준 포물선    공 지름 21cm 기준':'공의 화면 높이 변화 · 미터 기준 정확도 보류',26,1145,18,muted);
+  label(attack?(review?(a.data.auto?.proxy?.shoe?'신발 기준 추정 · 실제 접촉 시점과 다를 수 있습니다.':a.data.auto?.proxy?'머리 움직임 기준 · 실제 체공시간과 다를 수 있습니다.':'도약부터 착지까지 · 원본 시간 기준'):'파랑 · 관절과 골반    분홍 · 손목    점선 · 추정 또는 가림'):o.ideal?'흰 점선 · 기준 포물선    공 지름 21cm 기준':'공의 화면 높이 변화 · 미터 기준 정확도 보류',26,1145,18,muted);
   label('단일 카메라 추정치   /   빈 구간은 측정 불가',26,1180,19,accent);
  }
  async function render(a){
