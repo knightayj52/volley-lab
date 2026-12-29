@@ -11,7 +11,22 @@ window.quickAnalyze=(()=>{
   if(on&&!isAttack(idx))tab(2);
   refresh();
  }
+ let current,selected,shown;
+ function cue(){
+  const box=$('liveCoach');
+  const info=simple&&current?.clip===s&&current.data===s.data?current.review:null;
+  let row;
+  if(info&&sec(s,s.f)<=sec(s,info.frames[5])+.85){
+   row=info.rows.findLast(q=>q.f!=null&&q.f<=s.f&&!q.basis.includes('팔 위치 미확인'));
+   if(info.frames[3]==null&&info.frames[4]!=null&&s.f>info.frames[2]&&s.f<info.frames[4])row=info.rows[3];
+   if(selected?.f===s.f)row=selected;else selected=null;
+  }
+  if(shown===row)return;
+  shown=row;box.hidden=!row;
+  if(row)box.replaceChildren(tag('b',row.name+' · '+row.label+'  '+row.basis),tag('div',[row.detail,row.tip].filter(Boolean).join(' ')));
+ }
  function render(){
+  current=selected=null;
   if(!simple)return;
   document.body.classList.toggle('waitingVideo',!s.n);
   const a=s,meta=a.data.auto;
@@ -40,34 +55,40 @@ window.quickAnalyze=(()=>{
    const b=tag('button',k+' '+sec(a,f).toFixed(2)+'초','stepLink');
    b.onclick=()=>{stop();seek(f);$('stage').scrollIntoView({block:'nearest'})};links.append(b);
   }
-  if(span(a,2,5))stat('체공시간',span(a,2,5).toFixed(3)+'초');
-  if(span(a,2,4))stat('도약 → 타격 후보',span(a,2,4).toFixed(3)+'초');
+  const review=attackReview(a);
+  if(review)current={clip:a,data:a.data,review};
+  if(review)for(const [label,value] of review.intervals)stat(label,value);
   stat('팔꿈치 각도',m.elbow);stat('골반 상승폭',m.rise);
   if(c.depth&&c.max!=null)stat('어깨 · 골반 각도 차이',c.max+'°');
   if(meta.near){stat('화면상 공 속도',r.speed);stat('비행각',r.angle)}
   if(t.jump!=null)stat('릴리스 → 도약',t.jump+' ms');
   const alt=meta.proxy;
-  if(alt){
-   stat('상승 시작 추정',sec(a,alt.take).toFixed(2)+'초');
-   if(alt.hit!=null)stat('타격 후보',sec(a,alt.hit).toFixed(2)+'초');
-   stat('하강 종료 추정',sec(a,alt.land).toFixed(2)+'초');
-   if(a.data.apex!=null)stat('공 정점 추정',sec(a,a.data.apex).toFixed(2)+'초');
-  }
+  if(alt)line('발이 가려져 머리 움직임으로 도약과 착지 구간을 추정했습니다. 실제 체공시간과 다를 수 있습니다.','small');
   body.append(grid);
   jump('토스 후보',meta.set);jump('릴리스',a.data.release);jump('공 정점',a.data.apex);
-  M(a).forEach((f,i)=>jump(i===4?'타격 후보':spike[i][0],f));jump('골반 정점',m.peak);
-  if(alt){
-   jump('상승 시작',alt.take);jump('머리 정점',alt.peak);jump('타격 후보',alt.hit);jump('하강 종료',alt.land);
-  }
+  if(alt)jump('머리 정점',alt.peak);else jump('골반 정점',m.peak);
+  if(!review)M(a).forEach((f,i)=>jump(i===4?'타격 후보':spike[i][0],f));
   const moment=alt?.hit??hit??alt?.peak;
   if(moment!=null){
    const replay=tag('button','▶ 공격 다시 보기 · 0.25×','primary');
    replay.onclick=()=>{
-    stop();zoom=true;$('rate').value='0.25';
-    const start=frame(a,sec(a,moment)-1.45),end=frame(a,sec(a,moment)+.85);
+    stop();zoom=true;$('rate').value='.25';
+    const start=frame(a,Math.max(0,Math.min(sec(a,moment)-1.45,sec(a,review?.frames[0]??moment)-.15)));
+    const end=frame(a,Math.max(sec(a,moment)+.85,sec(a,review?.frames[5]??moment)+.25));
     seek(start);a.reviewEnd=end;play();$('stage').scrollIntoView({block:'nearest'});
    };
    body.append(replay);
+  }
+  if(review){
+   line('6단계 코칭 · 시간을 눌러 이동','h3');
+   for(const [i,row] of review.rows.entries()){
+    const card=tag('div','','phaseCoach');
+    const b=tag('button','0'+(i+1)+'  '+row.name+'  ·  '+row.label,'stepLink');
+    b.disabled=row.f==null;
+    b.onclick=()=>{stop();zoom=true;selected=row;seek(row.f);$('stage').scrollIntoView({block:'start'})};
+    card.append(b,tag('small',row.basis),tag('p',[row.detail,row.tip].filter(Boolean).join(' ')));
+    body.append(card);
+   }
   }
   body.append(links);
   if(hit!=null){
@@ -278,6 +299,6 @@ window.quickAnalyze=(()=>{
  $('autoReport').onclick=openReport;
  $('empty').addEventListener('click',e=>{if(simple&&!s.n&&!e.target.closest('button,label,input'))$('file').click()});
  document.body.classList.add('simple');render();
- return {open:a=>run(a),expert:()=>mode(false),simple:()=>simple,render};
+ return {open:a=>run(a),expert:()=>mode(false),simple:()=>simple,render,cue};
 })();
 draw();

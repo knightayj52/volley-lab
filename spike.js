@@ -166,3 +166,75 @@ $('accept').onclick=()=>{
   say('검토한 시점이 적용되었습니다. ＋로 수정하거나 실행 취소할 수 있습니다.');
 };
 $('dismissReview').onclick=()=>{reviewDraft=null;$('proposals').hidden=true};
+
+// Review anchors stay separate from measured marks, saved metrics and comparisons.
+function attackReview(a){
+ const meta=a.data.auto;
+ if(!meta||!isAttack(a.i))return;
+ const proxy=meta.proxy,marks=M(a),frames=spike.map((_,i)=>marks[i]??null);
+ if(proxy)for(const [i,k] of [[2,'take'],[4,'hit'],[5,'land']])frames[i]??=proxy[k]??null;
+ const take=frames[2],hit=frames[4],land=frames[5];
+ if(take==null||land==null||take>=land)return;
+ const time=f=>sec(a,f),duration=(l,r)=>l!=null&&r!=null&&l<r?(time(r)-time(l)).toFixed(2)+'초':null;
+ const offset=(f,g)=>Math.round((time(f)-time(g))*1000);
+ const relative=(f,g)=>{const ms=offset(f,g);return !ms?'과 같은 프레임':'보다 '+Math.abs(ms)+'ms '+(ms>0?'뒤':'앞')};
+ const reason=['발목 간격이 큰 도움닫기 장면','디딤 직전 골반이 가장 낮은 장면','두 발목이 올라간 장면','타격 팔꿈치가 가장 굽은 장면',meta.near?'공과 손목이 가까운 장면':'손목이 가장 높은 장면','발목이 기준 높이로 돌아온 장면'];
+ if(proxy){
+  reason[2]='머리 상승 기준 · 발이 떨어진 순간은 미확인';
+  reason[4]='공의 방향 변화 기준 · 손 접촉 미확인';
+  reason[5]='머리 하강 기준 · 발이 닿은 순간은 미확인';
+ }
+ // Find a sustained approach and the final wide step before occlusion.
+ const steps=[];
+ for(let f=frame(a,Math.max(0,time(take)-1.35));f<take;f++){
+  const p=P(a,f),l=p[12],r=p[13],h=p[1];
+  if(![l,r,h].every(trusted))continue;
+  const floor=Math.max(l.y,r.y),height=floor-h.y;
+  if(height>10)steps.push({f,x:h.x,floor,height,width:Math.abs(l.x-r.x)/height});
+ }
+ const median=arr=>arr.sort((x,y)=>x-y)[Math.floor(arr.length/2)];
+ const floor=median(steps.map(q=>q.floor)),height=median(steps.map(q=>q.height));
+ const stable=steps.filter(q=>Math.abs(q.floor-floor)<height*.12);
+ if(frames[1]==null){
+  const last=stable.filter(q=>time(take)-time(q.f)<.42&&q.width>.22&&q.f>(frames[0]??-1)).at(-1);
+  if(last){frames[1]=last.f;reason[1]='도약 전 두 발이 벌어진 마지막 장면 · 접지 추정'}
+ }
+ const plant=frames[1];
+ if(plant!=null&&marks[0]==null){
+  const run=stable.filter(q=>q.f<plant);
+  for(const q of run){
+   const window=run.filter(p=>p.f>=q.f&&time(p.f)-time(q.f)<=.21);
+   const end=window.at(-1),mid=window[Math.floor(window.length/2)];
+   if(window.length<4||time(end.f)-time(q.f)<.12||Math.abs(end.x-q.x)<height*.16||
+     (mid.x-q.x)*(end.x-mid.x)<=0||Math.abs(mid.x-q.x)<height*.05)continue;
+   frames[0]=q.f;reason[0]='이동이 이어지는 첫 구간 · 출발 추정';break;
+  }
+ }
+ const [stride,,,draw]=frames;
+ const intervals=[
+  [stride!=null&&marks[0]==null?'출발 추정 → 착지 후보':'도움닫기 장면 → 착지 후보',duration(stride,land)],
+  [proxy?'상승 → 하강 종료 (추정)':'체공시간',duration(take,land)],
+  [proxy?'상승 → 타격 후보':'도약 → 타격 후보',duration(take,hit)],
+  [proxy?'타격 후보 → 하강 종료':'타격 후보 → 착지',duration(hit,land)]
+ ].filter(([,v])=>v);
+ const notes=spike.map(()=>[]);
+ if(stride!=null&&plant!=null)notes[0].push('디딤까지 '+duration(stride,plant)+'.');
+ if(plant!=null)notes[1].push((proxy?'상승':'도약')+'까지 '+duration(plant,take)+'.');
+ if(a.data.apex!=null)notes[2].push('공 정점'+relative(take,a.data.apex)+'입니다.');
+ if(draw!=null&&hit!=null)notes[3].push('타격 후보까지 '+duration(draw,hit)+'.');
+ const peak=proxy?.peak??spikeReview.metrics(a).peak;
+ if(peak!=null&&hit!=null)notes[4].push((proxy?'머리':'골반')+' 정점'+relative(hit,peak)+'입니다.');
+ if(!proxy&&hit!=null){
+  const elbow=spikeReview.metrics(a).elbow;
+  if(elbow&&elbow!=='—')notes[4].push('팔꿈치 내각 '+elbow+'.');
+ }
+ if(hit!=null)notes[5].push('타격 후보에서 '+duration(hit,land)+' 뒤입니다.');
+ const rows=spike.map(([name,,tip],i)=>{
+  const f=frames[i],range=i===3&&f==null&&hit!=null&&hit>take;
+  const label=f!=null?time(f).toFixed(2)+'초':range?time(take).toFixed(2)+'–'+time(hit).toFixed(2)+'초':'미확인';
+  const basis=f!=null?(marks[i]!=null&&!meta.jumps?'지정 시점':reason[i]):range?'팔 위치 미확인 · 확인할 구간':'추적 근거 부족';
+  if(proxy&&i===4)tip='공의 방향이 바뀌기 직전에 타격 팔이 어깨 앞쪽에서 길게 펴지는지 확인하세요.';
+  return {name,label,basis,f:range?take:f,tip,detail:notes[i].join(' ')};
+ });
+ return {rows,intervals,frames};
+}
