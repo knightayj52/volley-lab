@@ -22,7 +22,7 @@ function singleReport(a){
   const review=attackReview(a);
   if(review){
    for(const [label,value] of review.intervals)if(!['체공시간','도약 → 타격 후보','타격 후보 → 착지'].includes(label))add(label,value);
-   for(const q of review.rows)tips.push([q.name,q.label,'·',q.basis+'.',q.detail,q.tip].filter(Boolean).join(' '));
+   for(const q of review.rows)tips.push([q.name,q.label,'·',q.check.name,q.check.status,'·',q.basis+'.',q.detail,q.tip].filter(Boolean).join(' '));
   }
   if(a.data.auto?.proxy){
    const {take,land,peak,hit}=a.data.auto.proxy;
@@ -47,9 +47,9 @@ function singleReport(a){
   if(b){metric('stepBefore',b[0].px);metric('stepLast',b[1].px);metric('cadence',b[1].ms-b[0].ms)}
   if(c.peaks.length)tips.push('타격 대비 속도 정점 · '+(c.depth?'수평 회전 추정':'화면 기울기')+' / '+
    c.peaks.map(q=>peakNames[q.j]+' '+signedMs(q.ms)).join(' → ')+'. 정점의 시차는 동작 시작 시차와 다릅니다.');
-  tips.push(...Lab.training(a,c,t,b));
+  if(!review)tips.push(...Lab.training(a,c,t,b));
   try{tips.push(...patterns(window.vault?.history()??readLog()))}catch{}
-  if(!a.data.auto?.proxy)tips.push(...armFeedback(a,m,r),r.note);
+  if(!review&&!a.data.auto?.proxy)tips.push(...armFeedback(a,m,r),r.note);
   if(r.degrees!=null)tips.push('비행각은 수평 기준으로 아래쪽이 양수, 위쪽이 음수입니다.');
  }else{
   const o=flight(a);

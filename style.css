@@ -244,3 +244,6 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 #autoBody .phaseCoach button:disabled{opacity:.8;background:#30303b}
 #liveCoach{padding:12px 16px;background:#281a25;font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
 #liveCoach b{display:block;color:#ffafc6;font-size:13px;margin-bottom:4px}
+.phaseCoach .reviewFound,.phaseCoach .reviewGap{display:block;font-size:14px;margin:10px 0 5px;color:#93e6db}
+.phaseCoach .reviewGap{color:#c9c4cc}
+#autoCard .phaseCoach .reviewTip{border-left:3px solid #da6385;padding-left:10px;margin-top:8px;color:#ffe4ef}

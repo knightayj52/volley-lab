@@ -167,7 +167,7 @@ function go(i){if(busy||cmp()||!modes()[i])return;stop();if(M(s)[i]!=null)seek(M
 function mark(i){if(!s.n||busy)return say('영상을 먼저 열어 주세요.');stop();let m=M(s);if(m.some((f,j)=>f!=null&&((j<i&&f>s.f)||(j>i&&f<s.f))))return say('앞뒤 단계와 시간 순서를 확인하세요.');checkpoint();if(isAttack(idx)&&i===4&&m[i]!==s.f){delete s.data.spin;delete s.data.contact;}m[i]=s.f;preview=-1;refresh()}
 function ready(){return idx===5?pair().every(a=>a.n&&span(a,2,4)&&span(a,4,5)):cmp()?clips.slice(0,2).every(a=>a.n&&span(a,2,4)):!!s.n}
 let aiming=false,showOverlays=true;
-function draw(){let ok=ready();window.quickAnalyze?.cue();studioCursor();drawBallStatus();
+function draw(){let ok=ready();window.quickAnalyze?.cue();if(ok&&!cmp()&&s.v.seeking&&!playing&&window.quickAnalyze?.simple())return;studioCursor();drawBallStatus();
 $('emptyActions').hidden=cmp();
 $('analyze').hidden=$('records').hidden=!ok||cmp();
 $('stage').classList.toggle('portrait',!!ok&&!cmp()&&s.v.videoHeight>s.v.videoWidth);

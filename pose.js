@@ -103,12 +103,16 @@ $('pickPlayer').onclick=()=>{
 $('overlays').onclick=()=>{if(!busy){showOverlays=!showOverlays;refreshAI();draw()}};
 $('cancelAI').onclick=()=>{abortPose=true;$('promptAI').textContent='분석을 중단하고 있습니다.'};
 function moveTo(a,f){
- if(!a.v.seeking&&f===a.f&&a.v.readyState>=2)return Promise.resolve();
+ const v=a.v,lo=sec(a,f),hi=f<a.n-1?sec(a,f+1):v.duration;
+ const ready=()=>!v.seeking&&v.readyState>=2&&v.currentTime>=lo-.0001&&v.currentTime<hi;
+ if(ready()){a.f=f;return Promise.resolve()}
  return new Promise((ok,no)=>{
-  const clear=()=>{clearTimeout(t);a.v.removeEventListener('seeked',done)};
-  const done=()=>{clear();ok()};
-  const t=setTimeout(()=>{clear();no(Error('seek'))},5000);
-  a.v.addEventListener('seeked',done);place(a,f)
+  const clear=()=>{clearTimeout(timer);clearInterval(poll);v.removeEventListener('seeked',done)};
+  const done=()=>{if(ready()){clear();ok()}};
+  const timer=setTimeout(()=>{clear();no(Error('seek'))},6000);
+  const poll=setInterval(done,80);
+  v.addEventListener('seeked',done);
+  try{place(a,f)}catch(e){clear();no(e)}
  })
 }
 $('estimate').onclick=async()=>{
