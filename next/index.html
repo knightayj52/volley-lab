@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<!-- Volley Lab NEXT (시험판) · © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="영쌤클래스">
+<meta name="copyright" content="© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지">
+<title>Volley Lab NEXT · 스파이크 분석 시험판</title>
+<style>
+:root{--bg:#101117;--card:#1b1d27;--line:#2c3040;--ink:#f1f2f6;--sub:#a3a8ba;--pink:#ff7aa5;--mint:#6fe3c1;--yellow:#ffd65a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+main{max-width:720px;margin:auto;padding:14px 14px 40px}
+h1{font-size:20px;margin:6px 0 2px}h2{font-size:17px;margin:0 0 8px}
+small,.sub{color:var(--sub);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+button,.btn{font:inherit;color:var(--ink);background:#2a2e3d;border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+button.primary,.btn.primary{background:var(--pink);border-color:var(--pink);color:#23060f;font-weight:700}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#stage{position:relative;background:#000;border-radius:12px;overflow:hidden;touch-action:manipulation}
+#stage video{display:block;width:100%;max-height:70vh;object-fit:contain;background:#000}
+#mark{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+input[type=range]{width:100%;height:36px}
+.steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.ev{background:#12141c;border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+.ev canvas{width:100%;border-radius:8px;display:block}
+.ev b{display:block;font-size:15px}.ev span{color:var(--sub);font-size:13px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:#12141c;border:1px solid var(--line);border-radius:10px;padding:10px}
+.stat small{display:block}.stat b{font-size:18px}
+#viewer{width:100%;border-radius:10px;display:block;background:#000}
+#coach h3{margin:14px 0 4px;font-size:15px;color:var(--yellow)}
+#coach p{margin:4px 0}
+.warn{color:var(--yellow)}.err{color:#ff8f8f}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:520px;width:92vw}
+dialog input,dialog select{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#12141c;color:var(--ink);margin:4px 0 10px}
+progress{width:100%;height:10px}
+footer{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="row" style="justify-content:space-between">
+ <div><h1>VOLLEY LAB <span style="color:var(--pink)">NEXT</span></h1><small>스파이크 분석 시험판 v0.1 · 단일 카메라 추정</small></div>
+ <button id="btnSettings">AI 설정</button>
+</div>
+
+<div class="card" id="cardOpen">
+ <h2>1. 영상 고르기</h2>
+ <label class="btn primary">＋ 내 영상 선택<input type="file" id="file" accept="video/*,.mov,.mp4" hidden></label>
+ <p class="sub" style="margin:8px 0 0">영상은 이 기기에서만 처리합니다. AI 코칭을 누를 때만 장면 사진 8장이 선택한 AI로 전송됩니다.</p>
+</div>
+
+<div class="card" id="cardPick" hidden>
+ <h2>2. 타격 순간에서 내 몸을 탭</h2>
+ <p class="sub" style="margin:0 0 8px">막대와 ◀ ▶로 <b>공을 때리는 순간</b>을 찾고, 화면에서 <b>분석할 선수의 몸통</b>을 한 번 누르세요.</p>
+ <div id="stage"><video id="video" playsinline muted preload="auto"></video><canvas id="mark"></canvas></div>
+ <input type="range" id="bar" min="0" max="1000" value="0" step="1" aria-label="영상 위치">
+ <div class="row">
+  <button id="prev" aria-label="한 장 앞으로">◀ 한 장</button><button id="play">▶ 0.25배속</button><button id="next" aria-label="한 장 뒤로">한 장 ▶</button>
+  <span class="sub" id="timeLabel"></span>
+ </div>
+ <p id="pickHint" class="sub"></p>
+ <button class="primary" id="go" disabled>이 장면으로 분석 시작</button>
+ <div id="prog" hidden><p id="progText" role="status" style="margin:10px 0 4px"></p><progress id="progBar" max="100" value="0"></progress></div>
+ <p id="issue" class="err" role="alert"></p>
+</div>
+
+<div class="card" id="cardResult" hidden>
+ <h2>3. 분석 결과</h2>
+ <p id="quality" class="sub"></p>
+ <div class="steps" id="events"></div>
+ <div class="stats" id="stats" style="margin-top:10px"></div>
+ <p class="sub" style="margin:10px 0 4px">장면 넘겨 보기 (선은 추정한 관절)</p>
+ <canvas id="viewer" width="480" height="480"></canvas>
+ <input type="range" id="scrub" min="0" max="1" value="0" step="1" aria-label="분석한 장면">
+ <div class="row"><label class="sub"><input type="checkbox" id="showBones" checked> 관절선 보기</label><span class="sub" id="scrubLabel"></span></div>
+</div>
+
+<div class="card" id="cardCoach" hidden>
+ <h2>4. AI 코칭</h2>
+ <p class="sub" style="margin:0 0 8px">핵심 장면 8장과 측정값을 AI에 보내 유지할 점·고칠 점·연습법을 받습니다.</p>
+ <button class="primary" id="askCoach">AI 코칭 받기</button>
+ <p id="coachStatus" class="sub" role="status"></p>
+ <div id="coach"></div>
+</div>
+
+<footer>© 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지</footer>
+</main>
+
+<dialog id="dlg">
+ <h2>AI 설정</h2>
+ <label>사용할 AI<select id="selProvider"><option value="gemini">Gemini</option><option value="claude">Claude</option></select></label>
+ <label><span id="keyLabel">API 키</span><input id="inpKey" type="password" autocomplete="off"></label>
+ <label>모델<select id="selModel"></select></label>
+ <p class="sub" id="dlgNote"></p>
+ <div class="row"><button class="primary" id="saveSettings">저장</button><button id="closeSettings">닫기</button></div>
+</dialog>
+
+<script type="module">
+/* ============================================================
+   Volley Lab NEXT (시험판) · © 2026 영쌤클래스 · 교육용으로 제작 · 무단 복제·재배포 금지
+   흐름: 영상 → 타격 순간에 선수 탭 → 그 앞뒤 구간만 자세 추정 → 도약·타격·착지 → AI 코칭
+   ============================================================ */
+const $=id=>document.getElementById(id);
+const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+/* ---------- 설정값 (한곳에 모음) ---------- */
+const CFG={
+ visionBase:'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
+ // 정확도 순서대로 시도. 뒤쪽은 앞의 것이 열리지 않을 때만 쓴다.
+ models:[
+  ['full','https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'],
+  ['lite','https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task']
+ ],
+ pre:1.2, post:0.8,          // 타격 앞뒤로 볼 시간(초)
+ step:1/30,                  // 장면 간격(초)
+ detSize:640,                // 자세 모델에 넣는 확대 화면 한 변(px)
+ keep:384                    // 결과용으로 보관하는 장면 한 변(px)
+};
+// MediaPipe 관절 번호
+const J={nose:0,ls:11,rs:12,le:13,re:14,lw:15,rw:16,lh:23,rh:24,lk:25,rk:26,la:27,ra:28,lheel:29,rheel:30,ltoe:31,rtoe:32};
+const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[27,29],[28,30]];
+
+const S={v:$('video'),tap:null,tHit:null,frames:[],result:null,busy:false};
+window.__vl=S; // 점검용
+
+/* ---------- 영상 열기 ---------- */
+let objectUrl;
+$('file').onchange=e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(objectUrl)URL.revokeObjectURL(objectUrl);
+ objectUrl=URL.createObjectURL(f);
+ S.tap=null;S.frames=[];S.result=null;
+ $('cardResult').hidden=$('cardCoach').hidden=true;$('issue').textContent='';
+ const v=S.v;
+ v.onloadedmetadata=()=>{$('cardPick').hidden=false;v.currentTime=Math.min(.05,v.duration/2);syncBar();drawMark();$('cardPick').scrollIntoView({block:'start'})};
+ v.onerror=()=>{$('cardPick').hidden=false;$('issue').textContent='이 영상을 열 수 없습니다. 다른 영상으로 시도해 주세요.'};
+ v.src=objectUrl;v.load();
+};
+const v=S.v;
+function syncBar(){if(v.duration)$('bar').value=Math.round(1000*v.currentTime/v.duration);$('timeLabel').textContent=v.duration?v.currentTime.toFixed(2)+' / '+v.duration.toFixed(2)+'초':''}
+v.ontimeupdate=syncBar;v.onseeked=()=>{syncBar()};
+$('bar').oninput=e=>{if(S.busy)return;v.pause();v.currentTime=(+e.target.value/1000)*v.duration};
+$('prev').onclick=()=>{if(S.busy)return;v.pause();v.currentTime=clamp(v.currentTime-CFG.step,0,v.duration)};
+$('next').onclick=()=>{if(S.busy)return;v.pause();v.currentTime=clamp(v.currentTime+CFG.step,0,v.duration)};
+$('play').onclick=()=>{if(S.busy)return;if(v.paused){v.playbackRate=.25;v.play().catch(()=>{})}else v.pause()};
+v.onplay=()=>$('play').textContent='Ⅱ 멈춤';v.onpause=()=>$('play').textContent='▶ 0.25배속';
+
+/* ---------- 선수 탭 ---------- */
+// 화면 좌표 → 영상 픽셀 좌표 (object-fit: contain 여백 고려)
+function toVideoXY(clientX,clientY){
+ const r=v.getBoundingClientRect(),k=Math.min(r.width/v.videoWidth,r.height/v.videoHeight);
+ const ox=(r.width-v.videoWidth*k)/2,oy=(r.height-v.videoHeight*k)/2;
+ return {x:(clientX-r.left-ox)/k,y:(clientY-r.top-oy)/k};
+}
+$('stage').addEventListener('click',e=>{
+ if(S.busy||!v.videoWidth)return;
+ v.pause();
+ const p=toVideoXY(e.clientX,e.clientY);
+ if(p.x<0||p.y<0||p.x>v.videoWidth||p.y>v.videoHeight)return;
+ S.tap=p;S.tHit=v.currentTime;drawMark();
+ $('go').disabled=false;
+ $('pickHint').textContent=v.currentTime.toFixed(2)+'초 장면에서 선수를 골랐어요. 타격 순간이 맞으면 분석을 시작하세요.';
+});
+function drawMark(){
+ const c=$('mark'),r=v.getBoundingClientRect();
+ c.width=Math.round(r.width*devicePixelRatio);c.height=Math.round(r.height*devicePixelRatio);
+ const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+ if(!S.tap||!v.videoWidth)return;
+ const k=Math.min(c.width/v.videoWidth,c.height/v.videoHeight),ox=(c.width-v.videoWidth*k)/2,oy=(c.height-v.videoHeight*k)/2;
+ const x=ox+S.tap.x*k,y=oy+S.tap.y*k,rad=18*devicePixelRatio;
+ g.lineWidth=3*devicePixelRatio;g.strokeStyle='#ff7aa5';g.beginPath();g.arc(x,y,rad,0,7);g.stroke();
+ g.beginPath();g.moveTo(x-rad*1.5,y);g.lineTo(x+rad*1.5,y);g.moveTo(x,y-rad*1.5);g.lineTo(x,y+rad*1.5);g.stroke();
+}
+addEventListener('resize',drawMark);
+
+/* ---------- 자세 모델 ---------- */
+let enginePromise;
+function getEngine(){
+ return enginePromise??=(async()=>{
+  const {FilesetResolver,PoseLandmarker}=await import(CFG.visionBase+'/vision_bundle.mjs');
+  const vision=await FilesetResolver.forVisionTasks(CFG.visionBase+'/wasm');
+  let lastErr;
+  for(const [name,url] of CFG.models){
+   try{
+    const make=(runningMode,numPoses)=>PoseLandmarker.createFromOptions(vision,{
+     baseOptions:{modelAssetPath:url,delegate:'CPU'},runningMode,numPoses,
+     minPoseDetectionConfidence:.3,minPosePresenceConfidence:.3,minTrackingConfidence:.3
+    });
+    // model: 탭한 선수를 찾을 때(한 장씩, 여러 명) / follow: 같은 몸을 이어서 따라갈 때(한 명)
+    return {model:await make('IMAGE',3),follow:await make('VIDEO',1),name};
+   }catch(e){lastErr=e}
+  }
+  throw lastErr||Error('model');
+ })().catch(e=>{enginePromise=null;throw e});
+}
+
+/* ---------- 원하는 시각의 화면 얻기 ---------- */
+// 이동이 끝나고 그 장면이 실제로 그려질 때까지 기다린다.
+function seekTo(t){
+ t=clamp(t,0,Math.max(0,v.duration-.001));
+ return new Promise((res,rej)=>{
+  let seeked=false,framed=!v.requestVideoFrameCallback,done=false,media=null,grace;
+  const finish=()=>{if(done)return;done=true;clearTimeout(limit);clearTimeout(grace);v.removeEventListener('seeked',onSeeked);res(media??v.currentTime)};
+  const onSeeked=()=>{seeked=true;if(framed)requestAnimationFrame(finish);else grace=setTimeout(finish,180)};
+  if(v.requestVideoFrameCallback)v.requestVideoFrameCallback((_,info)=>{framed=true;media=info.mediaTime;if(seeked)finish()});
+  const limit=setTimeout(()=>{if(done)return;done=true;v.removeEventListener('seeked',onSeeked);rej(Error('seek'))},6000);
+  v.addEventListener('seeked',onSeeked);
+  if(Math.abs(v.currentTime-t)<1e-4)v.currentTime=t+.0005;else v.currentTime=t;
+ });
+}
+async function frameAt(t){
+ try{return await seekTo(t)}catch{return await seekTo(t+.002)} // 한 번만 다시 시도
+}
+
+/* ---------- 선수 주변만 확대해 자세 추정 ---------- */
+const det=document.createElement('canvas');det.width=det.height=CFG.detSize;
+const detCtx=det.getContext('2d',{willReadFrequently:true});
+// 영상의 (cx,cy) 중심 side×side 영역을 캔버스에 그린다. 영상 밖은 회색으로 채운다.
+function drawRegion(ctx,size,cx,cy,side){
+ ctx.fillStyle='#444';ctx.fillRect(0,0,size,size);
+ const l=cx-side/2,t=cy-side/2,W=v.videoWidth,H=v.videoHeight;
+ const sx=Math.max(0,l),sy=Math.max(0,t),ex=Math.min(W,l+side),ey=Math.min(H,t+side);
+ if(ex<=sx||ey<=sy)return;
+ const k=size/side;
+ ctx.drawImage(v,sx,sy,ex-sx,ey-sy,(sx-l)*k,(sy-t)*k,(ex-sx)*k,(ey-sy)*k);
+}
+function isBlank(){ // 화면을 못 받아 온 경우(검은 화면) 감지
+ const d=detCtx.getImageData(CFG.detSize/2-32,CFG.detSize/2-32,64,64).data;let n=0;
+ for(let i=0;i<d.length;i+=16)n+=d[i]+d[i+1]+d[i+2];
+ return n<40;
+}
+function detectAround(engine,cx,cy,side){
+ drawRegion(detCtx,CFG.detSize,cx,cy,side);
+ const res=engine.model.detect(det),l=cx-side/2,t=cy-side/2,out=[];
+ for(const lm of res.landmarks){
+  const pts=lm.map(p=>({x:l+p.x*side,y:t+p.y*side,v:p.visibility??1}));
+  const sh={x:(pts[11].x+pts[12].x)/2,y:(pts[11].y+pts[12].y)/2},hp={x:(pts[23].x+pts[24].x)/2,y:(pts[23].y+pts[24].y)/2};
+  const T=dist(sh,hp);if(!(T>4))continue;
+  out.push({pts,c:{x:(sh.x+hp.x)/2,y:(sh.y+hp.y)/2},T});
+ }
+ return out;
+}
+// 탭한 자리에서 선수를 찾는다. 몸 크기를 모르므로 확대 범위를 바꿔 가며 시도한다.
+function findTapped(engine,tap){
+ const L=Math.max(v.videoWidth,v.videoHeight);let best=null;
+ for(const r of [.22,.34,.5,.8]){
+  for(const p of detectAround(engine,tap.x,tap.y,L*r)){
+   const xs=p.pts.map(q=>q.x),ys=p.pts.map(q=>q.y);
+   const inside=tap.x>Math.min(...xs)-p.T*.3&&tap.x<Math.max(...xs)+p.T*.3&&tap.y>Math.min(...ys)-p.T*.3&&tap.y<Math.max(...ys)+p.T*.3;
+   const d=dist(p.c,tap)/p.T;
+   if(inside&&d<1.6&&(!best||d<best.d))best={...p,d};
+  }
+  if(best&&best.d<.9)break;
+ }
+ return best;
+}
+const keepC=document.createElement('canvas');keepC.width=keepC.height=CFG.keep;
+const keepCtx=keepC.getContext('2d');
+
+async function analyze(){
+ if(S.busy||!S.tap)return;
+ S.busy=true;$('go').disabled=true;$('issue').textContent='';$('prog').hidden=false;
+ $('cardResult').hidden=$('cardCoach').hidden=true;
+ const say=(t,p)=>{$('progText').textContent=t;if(p!=null)$('progBar').value=p};
+ try{
+  v.pause();$('stage').scrollIntoView({block:'center'});
+  say('분석 모델을 준비하고 있어요. 처음에는 내려받는 시간이 걸립니다.',2);
+  const engine=await getEngine();
+  say('탭한 선수를 찾고 있어요.',6);
+  const m0=await frameAt(S.tHit);
+  // 장면 가운데 시각으로 맞춰 같은 장면을 두 번 읽지 않게 한다.
+  const t0=(v.requestVideoFrameCallback?m0:S.tHit)+.012;
+  drawRegion(detCtx,CFG.detSize,S.tap.x,S.tap.y,Math.max(v.videoWidth,v.videoHeight)*.3);
+  if(isBlank())throw Error('blank');
+  const seed=findTapped(engine,S.tap);
+  if(!seed)throw Error('noplayer');
+  const T0=seed.T,side=T0*10,size=CFG.detSize;
+  const frames=[];
+  const total=Math.round(CFG.pre/CFG.step)+Math.round(CFG.post/CFG.step)+1;let count=0,clock=0;
+  const boxOf=pts=>{const xs=pts.map(q=>q.x),ys=pts.map(q=>q.y);return {l:Math.min(...xs),r:Math.max(...xs),t:Math.min(...ys),b:Math.max(...ys)}};
+  // 확대 화면에서 선수 주변(box+여유)만 남기고 나머지를 가린다. 옆 사람으로 옮겨 타는 것을 막는다.
+  function look(cx,cy,box,margin){
+   drawRegion(detCtx,size,cx,cy,side);
+   const k=size/side,l=(box.l-margin-(cx-side/2))*k,t=(box.t-margin-(cy-side/2))*k,r=(box.r+margin-(cx-side/2))*k,b=(box.b+margin-(cy-side/2))*k;
+   detCtx.fillStyle='#444';
+   detCtx.fillRect(0,0,size,Math.max(0,t));detCtx.fillRect(0,b,size,size);detCtx.fillRect(0,0,Math.max(0,l),size);detCtx.fillRect(r,0,size,size);
+   const res=engine.follow.detectForVideo(det,clock+=33);
+   const lm=res.landmarks[0];if(!lm)return null;
+   const pts=lm.map(p=>({x:cx-side/2+p.x*side,y:cy-side/2+p.y*side,v:p.visibility??1}));
+   const sh={x:(pts[11].x+pts[12].x)/2,y:(pts[11].y+pts[12].y)/2},hp={x:(pts[23].x+pts[24].x)/2,y:(pts[23].y+pts[24].y)/2};
+   return {pts,c:{x:(sh.x+hp.x)/2,y:(sh.y+hp.y)/2},T:dist(sh,hp)};
+  }
+  // 타격 장면에서 시작해 앞쪽으로, 다시 뒤쪽으로 따라간다.
+  for(const dir of [-1,1]){
+   await frameAt(t0);
+   let last=seed,box=boxOf(seed.pts),vx=0,vy=0,miss=0,lastMedia=null,cx=seed.c.x,cy=seed.c.y;
+   // 시작 장면: 탭한 선수만 보이게 좁게 가리고, 그 몸을 붙잡을 때까지 몇 번 넣어 준다.
+   for(let n=0;n<4;n++){const p=look(cx,cy,box,T0*.45);if(p&&dist(p.c,seed.c)<T0*.6)break}
+   const n=Math.round((dir<0?CFG.pre:CFG.post)/CFG.step);
+   for(let k=dir<0?0:1;k<=n;k++){
+    const t=t0+dir*k*CFG.step;
+    if(t<0||t>v.duration-.001)break;
+    const media=await frameAt(t);count++;
+    if(media===lastMedia&&v.requestVideoFrameCallback)continue; // 같은 장면
+    lastMedia=media;
+    const pred={x:last.c.x+vx*(miss+1),y:last.c.y+vy*(miss+1)};
+    // 선수가 확대 화면 가장자리에 가까워지면 화면 중심을 옮긴다.
+    if(Math.abs(pred.x-cx)>side*.22||Math.abs(pred.y-cy)>side*.22){cx=pred.x;cy=pred.y}
+    const moved={l:box.l+vx*(miss+1),r:box.r+vx*(miss+1),t:box.t+vy*(miss+1),b:box.b+vy*(miss+1)};
+    let pick=look(cx,cy,moved,T0*(1+.25*miss));
+    // 너무 멀리 튀거나 몸 크기가 갑자기 달라지면 다른 사람으로 보고 버린다.
+    const low=q=>Math.max(...[27,28,29,30,31,32].map(i=>q.pts[i].y));
+    if(pick&&(dist(pick.c,pred)>last.T*(.32+.3*miss)||Math.abs(Math.log(pick.T/last.T))>.13||
+      Math.abs(low(pick)-low(last)-vy*(miss+1))>last.T*.45))pick=null;
+    const rec={t:media,k:dir*k,pts:null,c:pred,T:last.T,img:null};
+    if(pick){
+     if(k>0||dir>0){vx=.5*vx+.5*(pick.c.x-last.c.x)/(miss+1);vy=.5*vy+.5*(pick.c.y-last.c.y)/(miss+1)}
+     last=pick;box=boxOf(pick.pts);miss=0;rec.pts=pick.pts;rec.c=pick.c;rec.T=pick.T;
+    }else if(++miss>6)break;
+    // 결과 화면과 AI 코칭에 쓸 장면을 작게 보관
+    const ks=T0*6.4,kc={x:rec.c.x,y:rec.c.y-T0*.7};
+    drawRegion(keepCtx,CFG.keep,kc.x,kc.y,ks);
+    rec.view={x:kc.x-ks/2,y:kc.y-ks/2,side:ks};
+    rec.img=keepC.toDataURL('image/jpeg',.86);
+    frames.push(rec);
+    say('선수 자세를 읽고 있어요 · '+count+' / '+total+'장',8+90*count/total);
+    await new Promise(r=>setTimeout(r,0));
+   }
+  }
+  frames.sort((a,b)=>a.k-b.k);
+  // 한 번 더 확인: 타격 장면에서 바깥으로 가며 발 위치나 몸 크기가 갑자기 달라지면
+  // 다른 사람으로 옮겨 탄 것으로 보고 그 바깥은 버린다.
+  {const low=f=>Math.max(...[27,28,29,30,31,32].map(i=>f.pts[i].y)),z=frames.findIndex(f=>f.k===0);
+   for(const d of [-1,1]){let prev=frames[z],cut=false;
+    for(let i=z+d;i>=0&&i<frames.length;i+=d){const f=frames[i];
+     if(cut){f.pts=null;continue}
+     if(!f.pts)continue;
+     const gap=Math.abs(f.k-prev.k);
+     // 어깨 좌우 순서가 뒤집히면(정면 ↔ 등) 다른 사람이다.
+     const face=q=>q.pts[11].x-q.pts[12].x,flip=face(f)*face(frames[z])<0&&Math.abs(face(f))>T0*.2&&Math.abs(face(frames[z]))>T0*.2;
+     if(flip||Math.abs(low(f)-low(prev))>T0*(.3+.12*gap)||Math.abs(Math.log(f.T/prev.T))>.15){cut=true;f.pts=null;continue}
+     prev=f;}}}
+  // 양 끝에서 선수를 놓친 장면은 버린다.
+  while(frames.length&&!frames[0].pts)frames.shift();
+  while(frames.length&&!frames.at(-1).pts)frames.pop();
+  S.frames=frames;S.T0=T0;S.model=engine.name;
+  S.result=measure(frames,T0);
+  await frameAt(S.tHit).catch(()=>{});
+  showResult();
+ }catch(e){
+  console.error(e);
+  $('issue').textContent=e.message==='noplayer'?'탭한 자리에서 선수를 찾지 못했어요. 몸통 가운데를 다시 눌러 주세요.':
+   e.message==='seek'||e.message==='blank'?'영상 화면을 읽지 못했어요. 화면을 켜 둔 채로 다시 시도해 주세요.':
+   '분석 모델을 열지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요. ('+(e.message||e)+')';
+ }finally{S.busy=false;$('go').disabled=!S.tap;$('prog').hidden=true}
+}
+$('go').onclick=analyze;
+
+/* ---------- 도약·타격·착지와 측정값 ---------- */
+function angleAt(a,b,c){ // b에서의 각도(도)
+ const ux=a.x-b.x,uy=a.y-b.y,wx=c.x-b.x,wy=c.y-b.y,len=Math.hypot(ux,uy)*Math.hypot(wx,wy);
+ return len?Math.acos(clamp((ux*wx+uy*wy)/len,-1,1))*180/Math.PI:null;
+}
+function measure(frames,T0){
+ const idx0=frames.findIndex(f=>f.k===0),ok=f=>f&&f.pts;
+ const seen=frames.filter(ok).length;
+ // 두 발 중 가장 아래 점(화면 y가 큰 쪽). 발이 뜨면 값이 작아진다.
+ const raw=frames.map(f=>ok(f)?Math.max(...[27,28,29,30,31,32].map(i=>f.pts[i].y)):null);
+ const foot=raw.map((y,i)=>{ // 3장 중앙값으로 튀는 값 완화
+  const w=[raw[i-1],y,raw[i+1]].filter(n=>n!=null).sort((a,b)=>a-b);return y==null?null:w[Math.floor(w.length/2)];
+ });
+ const hipY=frames.map(f=>ok(f)?(f.pts[23].y+f.pts[24].y)/2:null);
+ const within=(i,lo,hi)=>frames[i].t>=frames[idx0].t+lo&&frames[i].t<=frames[idx0].t+hi;
+ let groundPre=null,groundPost=null;const pre=[],post=[];
+ frames.forEach((f,i)=>{if(foot[i]==null)return;
+  if(within(i,-.6,-.05))pre.push(foot[i]);
+  if(within(i,.05,.75))post.push(foot[i]);});
+ // 가장 낮은 값 하나는 튀는 값일 수 있어 두 번째로 낮은 발 위치를 바닥으로 삼는다.
+ const second=a=>a.length?a.sort((x,y)=>y-x)[Math.min(1,a.length-1)]:null;
+ groundPre=second(pre);groundPost=second(post);
+ let take=null,land=null;
+ // 바닥에서 떠오른 높이의 15% 안쪽이면 아직(또는 다시) 바닥에 있는 것으로 본다.
+ const near=g=>Math.max(T0*.05,(g-foot[idx0])*.15);
+ if(groundPre!=null)for(let i=idx0;i>=0;i--){if(foot[i]!=null&&foot[i]>=groundPre-near(groundPre)){take=i;break}}
+ if(groundPost!=null)for(let i=idx0;i<frames.length;i++){if(foot[i]!=null&&foot[i]>=groundPost-near(groundPost)){land=i;break}}
+ const airborne=foot[idx0]!=null&&groundPre!=null&&groundPre-foot[idx0]>T0*.12;
+ if(!airborne){take=land=null}
+ const hit=frames[idx0],p=hit.pts;
+ const R={idx0,take,land,seen,total:frames.length,airborne};
+ if(p){
+  // 타격 팔: 타격 장면에서 손목이 더 높은 쪽
+  const left=p[15].y<p[16].y;R.hand=left?'왼팔':'오른팔';
+  const [sh,el,wr]=left?[p[11],p[13],p[15]]:[p[12],p[14],p[16]];
+  R.elbow=angleAt(sh,el,wr);
+  // 팔이 수직에서 얼마나 기울었는지 (0°면 곧게 위)
+  R.armTilt=Math.abs(Math.atan2(wr.x-sh.x,sh.y-wr.y))*180/Math.PI;
+  R.reach=(sh.y-wr.y)/hit.T; // 어깨 위로 손목이 올라간 높이(몸통 길이 배수)
+ }
+ if(take!=null&&land!=null&&land>take){
+  R.air=frames[land].t-frames[take].t;
+  R.takeToHit=hit.t-frames[take].t;
+  R.jumpCm=9.81*R.air*R.air/8*100; // 체공시간으로 본 점프 높이
+  let apex=take;for(let i=take;i<=land;i++)if(hipY[i]!=null&&(hipY[apex]==null||hipY[i]<hipY[apex]))apex=i;
+  R.apex=apex;R.hitVsApex=hit.t-frames[apex].t;
+  // 디딤 때 무릎을 가장 많이 굽힌 장면
+  let knee=null,kneeAt=null;
+  for(let i=Math.max(0,take-10);i<=take;i++){const q=frames[i].pts;if(!q)continue;
+   for(const [h,k,a] of [[23,25,27],[24,26,28]]){const ang=angleAt(q[h],q[k],q[a]);if(ang!=null&&(knee==null||ang<knee)){knee=ang;kneeAt=i}}}
+  R.knee=knee;R.kneeAt=kneeAt;
+ }
+ return R;
+}
+
+/* ---------- 결과 화면 ---------- */
+function drawFrame(canvas,f,bones=true){
+ const g=canvas.getContext('2d'),W=canvas.width;
+ return new Promise(res=>{
+  const im=new Image();im.onload=()=>{
+   g.drawImage(im,0,0,W,W);
+   if(bones&&f.pts){
+    const k=W/f.view.side,X=p=>(p.x-f.view.x)*k,Y=p=>(p.y-f.view.y)*k;
+    g.lineWidth=Math.max(2,W/160);g.lineCap='round';
+    for(const [a,b] of BONES){const p=f.pts[a],q=f.pts[b];
+     g.strokeStyle=(p.v<.5||q.v<.5)?'rgba(111,227,193,.45)':'#6fe3c1';g.setLineDash((p.v<.5||q.v<.5)?[5,5]:[]);
+     g.beginPath();g.moveTo(X(p),Y(p));g.lineTo(X(q),Y(q));g.stroke();}
+    g.setLineDash([]);g.fillStyle='#ffd65a';
+    for(const i of [11,12,13,14,15,16,23,24,25,26,27,28]){g.beginPath();g.arc(X(f.pts[i]),Y(f.pts[i]),Math.max(2.5,W/130),0,7);g.fill()}
+   }
+   res();
+  };im.src=f.img;
+ });
+}
+const sec=n=>n==null?'—':n.toFixed(2)+'초';
+function showResult(){
+ const R=S.result,F=S.frames,hitT=F[R.idx0].t;
+ $('cardResult').hidden=false;$('cardCoach').hidden=false;$('coach').replaceChildren();$('coachStatus').textContent='';
+ const lost=R.total-R.seen;
+ $('quality').textContent='자세를 읽은 장면 '+R.seen+' / '+R.total+'장'+(lost>R.total*.25?' · 선수가 가려지거나 겹친 구간이 있어요.':'')+' · 모델 '+S.model;
+ const ev=$('events');ev.replaceChildren();
+ const list=[['도약',R.take],['타격',R.idx0],['착지',R.land]];
+ for(const [name,i] of list){
+  const box=document.createElement('div');box.className='ev';
+  const c=document.createElement('canvas');c.width=c.height=240;
+  const b=document.createElement('b');b.textContent=name;
+  const s=document.createElement('span');
+  if(i==null){s.textContent='확인 못 함';c.getContext('2d').fillRect(0,0,240,240)}
+  else{s.textContent=sec(F[i].t)+(name==='타격'?'':' ('+(F[i].t-hitT>0?'+':'')+Math.round((F[i].t-hitT)*1000)+'ms)');drawFrame(c,F[i]);
+   box.onclick=()=>{$('scrub').value=i;paintViewer()}}
+  box.append(c,b,s);ev.append(box);
+ }
+ const st=$('stats');st.replaceChildren();
+ const add=(k,val,note)=>{if(val==null)return;const d=document.createElement('div');d.className='stat';
+  const a=document.createElement('small');a.textContent=k;const b=document.createElement('b');b.textContent=val;d.append(a,b);
+  if(note){const n=document.createElement('small');n.textContent=note;d.append(n)}st.append(d)};
+ if(R.air!=null){
+  add('체공 시간',R.air.toFixed(2)+'초','도약 → 착지');
+  add('점프 높이(추정)','약 '+Math.round(R.jumpCm)+'cm','체공 시간으로 계산');
+  add('도약 → 타격',Math.round(R.takeToHit*1000)+'ms');
+  add('타격 시점',Math.abs(R.hitVsApex)<.035?'정점 부근':R.hitVsApex>0?'정점 '+Math.round(R.hitVsApex*1000)+'ms 뒤':'정점 '+Math.round(-R.hitVsApex*1000)+'ms 앞','골반이 가장 높은 순간 기준');
+ }
+ if(R.elbow!=null)add('타격 팔꿈치 각도',Math.round(R.elbow)+'°',R.hand+' · 화면상 2D');
+ if(R.armTilt!=null)add('타격 팔 기울기',Math.round(R.armTilt)+'°','0°면 머리 위로 곧게');
+ if(R.knee!=null)add('디딤 무릎 각도',Math.round(R.knee)+'°','가장 많이 굽힌 장면 · 2D');
+ if(!R.airborne){const p=document.createElement('p');p.className='warn';p.style.gridColumn='1/-1';
+  p.textContent='탭한 장면에서 발이 떠 있는 것을 확인하지 못했어요. 타격 순간을 다시 골라 보세요.';st.append(p)}
+ $('scrub').max=F.length-1;$('scrub').value=R.idx0;paintViewer();
+ $('cardResult').scrollIntoView({block:'start'});
+}
+function paintViewer(){
+ const i=+$('scrub').value,f=S.frames[i];if(!f)return;
+ drawFrame($('viewer'),f,$('showBones').checked);
+ const R=S.result,tag=i===R.take?' · 도약':i===R.idx0?' · 타격':i===R.land?' · 착지':'';
+ $('scrubLabel').textContent=sec(f.t)+tag+(f.pts?'':' · 자세 못 읽음');
+}
+$('scrub').oninput=paintViewer;$('showBones').onchange=paintViewer;
+
+/* ---------- AI (Gemini / Claude) ----------
+   영쌤클래스 표준 구획: 브라우저에서 직접 호출, 키는 이 브라우저에만 저장.
+   Claude는 temperature·top_p를 보내지 않고, type이 'text'인 조각만 이어 붙인다. */
+const GEMINI_MODELS=['gemini-3.8-flash','gemini-3.7-flash','gemini-3.6-flash','gemini-3.5-flash','gemini-3.1-pro-preview','gemini-2.5-flash'];
+const CLAUDE={models:['claude-sonnet-5-6','claude-haiku-5-5','claude-opus-5-6'],
+ headers:key=>({'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'})};
+const STORE={gemini:{key:'vl:key',model:'vl:model'},claude:{key:'vl:claudeKey',model:'vl:claudeModel'}};
+const ls={get:k=>{try{return localStorage.getItem(k)||''}catch{return ''}},set:(k,val)=>{try{localStorage.setItem(k,val)}catch{}}};
+const provider=()=>ls.get('vl:provider')==='claude'?'claude':'gemini';
+const keyOf=p=>ls.get(STORE[p].key),modelOf=p=>ls.get(STORE[p].model)||(p==='claude'?CLAUDE.models[0]:GEMINI_MODELS[0]);
+function paintSettings(p){
+ $('selProvider').value=p;const c=p==='claude';
+ $('keyLabel').textContent=c?'Claude API 키':'Gemini API 키';
+ $('inpKey').placeholder=c?'sk-ant-…':'AIza…';$('inpKey').value=keyOf(p);
+ const sel=$('selModel');sel.replaceChildren();
+ for(const m of [...new Set([...(c?CLAUDE.models:GEMINI_MODELS),modelOf(p)])])sel.add(new Option(m,m));
+ sel.value=modelOf(p);
+ $('dlgNote').textContent='키는 이 브라우저에만 저장됩니다. AI 코칭을 누르면 키와 장면 사진 8장, 측정값이 '+(c?'Anthropic Claude':'Google Gemini')+' API로 전송됩니다.'+(c?' Claude는 쓴 만큼 크레딧이 빠져나갑니다.':'');
+}
+$('btnSettings').onclick=()=>{paintSettings(provider());$('dlg').showModal()};
+$('selProvider').onchange=e=>paintSettings(e.target.value);
+$('closeSettings').onclick=()=>$('dlg').close();
+$('saveSettings').onclick=()=>{const p=$('selProvider').value;ls.set('vl:provider',p);ls.set(STORE[p].key,$('inpKey').value.trim());ls.set(STORE[p].model,$('selModel').value);$('dlg').close()};
+
+// AI에 보낼 핵심 장면 8장 고르기
+function keyFrames(){
+ const F=S.frames,R=S.result,at=t=>{let b=0;F.forEach((f,i)=>{if(Math.abs(f.t-t)<Math.abs(F[b].t-t))b=i});return b};
+ const hit=R.idx0,tH=F[hit].t,take=R.take??at(tH-.25),land=R.land??at(tH+.3);
+ const picks=[['도움닫기',at(F[take].t-.4)],['디딤(무릎 굽힘)',R.kneeAt??at(F[take].t-.1)],['도약',take],
+  ['팔 당기기',Math.round((take+hit)/2)],['타격 직전',at(tH-.067)],['타격',hit],['팔로스루',at(tH+.1)],['착지',land]];
+ return picks.map(([name,i])=>({name,i:clamp(i,0,F.length-1)}));
+}
+function coachPrompt(keys){
+ const R=S.result,F=S.frames,tH=F[R.idx0].t,n=(x,d=0)=>x==null?'확인 못 함':x.toFixed(d);
+ return `당신은 배구 스파이크를 지도하는 코치입니다. 한 선수의 스파이크 한 번을 찍은 장면 ${keys.length}장을 시간 순서대로 보냅니다. 각 사진 가운데 있는 선수가 분석 대상입니다(다른 사람은 무시).
+
+장면 순서와 시각(타격 기준):
+${keys.map((k,j)=>`${j+1}. ${k.name} (${((F[k.i].t-tH)*1000).toFixed(0)}ms)`).join('\n')}
+
+앱이 자세 추정으로 계산한 값(단일 카메라 2D 추정이라 오차가 있음):
+- 체공 시간: ${n(R.air,2)}초, 체공 시간으로 본 점프 높이: 약 ${n(R.jumpCm)}cm
+- 도약→타격: ${R.takeToHit==null?'확인 못 함':Math.round(R.takeToHit*1000)+'ms'}, 타격 시점: 골반 정점 대비 ${R.hitVsApex==null?'확인 못 함':Math.round(R.hitVsApex*1000)+'ms (양수면 정점 뒤)'}
+- 타격 팔: ${R.hand||'확인 못 함'}, 타격 순간 팔꿈치 각도: ${n(R.elbow)}°, 팔 기울기(0°=수직): ${n(R.armTilt)}°
+- 디딤 때 가장 굽힌 무릎 각도: ${n(R.knee)}°
+
+사진에서 직접 보이는 것(공 위치, 타점, 팔 스윙, 몸의 방향, 디딤 발, 착지)을 우선 근거로 삼고, 위 수치는 보조로만 쓰세요. 사진으로 확인되지 않는 것은 추측하지 말고 "확인 어려움"이라고 쓰세요.
+
+아래 JSON 형식으로만 답하세요. 설명은 초·중급 동호인이 이해할 쉬운 한국어로 씁니다.
+{"summary":"이 스파이크를 두 문장으로 요약","keep":[{"title":"유지할 점","detail":"어느 장면에서 무엇이 좋았는지"}],"fix":{"title":"가장 먼저 고칠 한 가지","detail":"어느 장면에서 무엇이 보였고 왜 문제인지","how":"어떻게 바꾸면 되는지"},"drills":["다음 연습에서 해 볼 것 1","해 볼 것 2"],"unsure":"사진만으로 확인하기 어려웠던 점"}`;
+}
+async function callAI(prompt,images){
+ const p=provider(),key=keyOf(p),model=modelOf(p);
+ if(!key)throw Error('nokey');
+ if(p==='claude'){
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:CLAUDE.headers(key),body:JSON.stringify({model,max_tokens:8000,
+   messages:[{role:'user',content:[...images.map(b=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:b}})),{type:'text',text:prompt}]}]})});
+  const j=await r.json();if(!r.ok)throw Error(j.error?.message||('HTTP '+r.status));
+  return (j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
+ }
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',
+  headers:{'Content-Type':'application/json','x-goog-api-key':key},
+  body:JSON.stringify({contents:[{role:'user',parts:[...images.map(b=>({inline_data:{mime_type:'image/jpeg',data:b}})),{text:prompt}]}]})});
+ const j=await r.json();if(!r.ok)throw Error(j.error?.message||('HTTP '+r.status));
+ return (j.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('');
+}
+function renderCoach(text){
+ const box=$('coach');box.replaceChildren();
+ const el=(t,s)=>{const e=document.createElement(t);e.textContent=s;box.append(e);return e};
+ let j;try{j=JSON.parse(text.slice(text.indexOf('{'),text.lastIndexOf('}')+1))}catch{}
+ if(!j){el('p',text).style.whiteSpace='pre-wrap';return}
+ if(j.summary)el('p',j.summary);
+ if(j.keep?.length){el('h3','유지할 점');for(const k of j.keep)el('p','· '+[k.title,k.detail].filter(Boolean).join(' — '))}
+ if(j.fix){el('h3','먼저 고칠 한 가지');el('p',[j.fix.title,j.fix.detail].filter(Boolean).join(' — '));if(j.fix.how)el('p','→ '+j.fix.how)}
+ if(j.drills?.length){el('h3','다음 연습');for(const d of j.drills)el('p','· '+d)}
+ if(j.unsure){el('h3','확인하기 어려웠던 점');el('p',j.unsure)}
+ el('p','AI가 사진과 추정값으로 쓴 의견입니다. 실제 지도자의 판단과 다를 수 있어요.').className='sub';
+}
+$('askCoach').onclick=async()=>{
+ if(!S.result||S.busy)return;
+ if(!keyOf(provider())){paintSettings(provider());$('dlg').showModal();return}
+ $('askCoach').disabled=true;$('coachStatus').textContent='AI가 장면을 보고 있어요…';
+ try{
+  const keys=keyFrames();
+  renderCoach(await callAI(coachPrompt(keys),keys.map(k=>S.frames[k.i].img.split(',')[1])));
+  $('coachStatus').textContent='';
+ }catch(e){$('coachStatus').textContent=e.message==='nokey'?'AI 설정에서 키를 먼저 넣어 주세요.':'AI 요청에 실패했어요: '+e.message}
+ finally{$('askCoach').disabled=false}
+};
+window.__vlKeys=()=>({keys:keyFrames(),prompt:coachPrompt(keyFrames())}); // 점검용
+</script>
+</body>
+</html>
