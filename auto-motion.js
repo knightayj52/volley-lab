@@ -164,6 +164,22 @@ const AutoMotion=(()=>{
    if(near&&free>=2&&travel>=3&&score>rank){best=tr;rank=score}
   }
   if(!best)return 0;
+  if(frames.patches){
+   // A hand, head or jersey can be linked for many frames. A free flight
+   // must move across the image and earn independent ball votes.
+   const votes=best.filter(p=>frames.patches[p.f]?.some(q=>q.prob>.65&&dist(q,p)<p.r*1.12));
+   if(votes.length<Math.max(5,best.length*.55))return 0;
+   if(best.some((p,i)=>{
+    if(i<2)return false;
+    const prev=best[i-2],u=found.get(prev.f)?.points[1],h=found.get(p.f);
+    const v=h?.points[1];
+    return u&&v&&dist(p,v)<h.radius*.55&&dist(prev,u)<h.radius*.55&&
+     Math.hypot(p.x-v.x-prev.x+u.x,p.y-v.y-prev.y+u.y)<h.radius*.25;
+   }))return 0;
+   const top=best.reduce((a,b)=>a.y<b.y?a:b);
+   if(Math.min(best[0].y,best.at(-1).y)-top.y<3*top.r)return 0;
+   if(best.some((p,i)=>i&&dist(p,best[i-1])>4*p.r*(p.f-best[i-1].f)))return 0;
+  }
   for(const p of best){
    const group=a.data.points[p.f]??={};
    group[0]={x:+p.x.toFixed(2),y:+p.y.toFixed(2),a:true,quality:Math.round(p.score*100)};
@@ -302,8 +318,12 @@ const AutoMotion=(()=>{
  function analyze(a,frames,balls,at,anchor){
   const found=follow(frames,at,anchor);
   for(const [f,p] of found)a.data.points[f]=p.points;
-  const flight=arc(a,balls,found);
-  const count=flight?flight.segment.length:track(a,balls,found);
+  const safe=balls.map((list,f)=>list.filter(p=>!frames[f].some(q=>{
+   const head=q.points[1];
+   return head&&dist(p,head)<q.radius*.58;
+  })));
+  const flight=Rally.audit(a,found,arc(a,safe,found),balls.patches,anchor.radius);
+  const count=flight?flight.segment.length:balls.patches?track(a,balls,found):0;
   if(flight)for(const p of flight.segment){
    (a.data.points[p.f]??={})[0]={x:+p.x.toFixed(2),y:+p.y.toFixed(2),a:true,quality:Math.round(p.score*100)};
   }
@@ -339,6 +359,7 @@ const AutoMotion=(()=>{
    if(hit!=null){meta.proxy.hit=hit}
    delete a.data.steps;delete meta.jumps;
   }
+  if(!best?.near&&!proxy&&!count)Rally.rescue(a,found,meta,balls.patches,anchor.radius,!best);
   if(!best?.near&&count){
    let last=a.n-1;while(last>0&&!trusted(P(a,last)[0]))last--;
    const f=release(a,frames,found,last,true);

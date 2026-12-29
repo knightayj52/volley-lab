@@ -89,7 +89,15 @@ const spikeReview = (() => {
         if(!visible(h))break;
         frames.push({f,height:b?b.real(h).y:-h.y});
       }
-      if(frames.length===land-take+1){
+      if(a.data.auto?.lift){
+        const robust=[];
+        for(let f=take+2;f<=land-2;f++){
+          const window=[-2,-1,0,1,2].map(j=>hipAt(a,f+j)).filter(visible);
+          if(window.length<4||!visible(hipAt(a,f)))continue;
+          robust.push({f,height:-window.map(h=>h.y).sort((u,v)=>u-v)[2]});
+        }
+        if(robust.length>(land-take)*.65)out.peak=best(robust,q=>q.height).f;
+      }else if(frames.length===land-take+1){
         const peak=best(frames,q=>q.height);
         out.peak=peak.f;
         out.rise=Math.round((peak.height-frames[0].height)*(b?100:1))+(b?' cm':' px');
@@ -178,6 +186,12 @@ function attackReview(a){
  const time=f=>sec(a,f),duration=(l,r)=>l!=null&&r!=null&&l<r?(time(r)-time(l)).toFixed(2)+'초':null;
 
  const reason=['발목 간격이 큰 도움닫기 장면','디딤 직전 골반이 가장 낮은 장면','두 발목이 올라간 장면','타격 팔꿈치가 가장 굽은 장면',meta.near?'공과 손목이 가까운 장면':'손목이 가장 높은 장면','발목이 기준 높이로 돌아온 장면'];
+ if(meta.lift){
+  reason[1]='도약 전 골반이 가장 낮은 후보';
+  reason[2]='보이는 발목과 골반 상승 · 접지 추정';
+  reason[5]='발목 높이 회복 · 첫 접지 추정';
+  if(meta.turn)reason[4]='공의 방향 변화 · 손 접촉 미확인';
+ }
  if(proxy){
   reason[2]=proxy.shoe?'신발 하단이 바닥에서 올라가는 첫 후보':'머리 상승 기준 · 발이 떨어진 순간은 미확인';
   reason[4]='공의 방향 변화 기준 · 손 접촉 미확인';
@@ -212,7 +226,7 @@ function attackReview(a){
  const [stride,,,draw]=frames;
  const intervals=[
   [stride!=null&&marks[0]==null?'출발 추정 → 착지 후보':'도움닫기 장면 → 착지 후보',duration(stride,land)],
-  [proxy?.shoe?'체공 추정 · 신발 기준':proxy?'상승 → 하강 종료 (추정)':'체공시간',duration(take,land)],
+  [proxy?.shoe?'체공 추정 · 신발 기준':proxy?'상승 → 하강 종료 (추정)':meta.lift?'영상 속 도약 → 착지':'체공시간',duration(take,land)],
   [proxy&&!proxy.shoe?'상승 → 타격 후보':'도약 → 타격 후보',duration(take,hit)],
   [proxy&&!proxy.shoe?'타격 후보 → 하강 종료':'타격 후보 → 착지',duration(hit,land)]
  ].filter(([,v])=>v);
@@ -286,7 +300,7 @@ function personalReview(a,frames,peak){
  const lag=peak!=null&&hit!=null?ms(hit,peak):null;
  const margin=Math.max(65,Math.ceil((proxy?2100:1100)/a.data.fps));
  const late=lag>margin,early=lag!=null&&lag< -margin;
- const supported=meta.near||proxy?.hit!=null;
+ const supported=meta.near||meta.turn||proxy?.hit!=null;
  if(top!=null&&hit!=null&&top<hit&&supported){
   const ref=release!=null&&release<top?release:top;
   const when=f=>f===ref?'같은 프레임':Math.abs(ms(f,ref))+'ms '+(f<ref?'전':'후');
@@ -298,7 +312,7 @@ function personalReview(a,frames,peak){
  }
  if(!proxy&&peak!=null&&peak>take){
   const path=range(take,peak,hips),start=path[0],end=path.at(-1);
-  if(path.length===peak-take+1&&path.length>=3&&start.y-end.y>Math.max(4,a.v.videoHeight*.009)){
+  if((path.length===peak-take+1||meta.lift&&path.length>=(peak-take+1)*.8&&hips(P(a,take))&&hips(P(a,peak)))&&path.length>=3&&start.y-end.y>Math.max(4,a.v.videoHeight*.009)){
    const dx=end.x-start.x,dy=start.y-end.y,tilt=Math.round(Math.atan2(Math.abs(dx),dy)*180/Math.PI);
    const dir=u!=null&&Math.abs(u)>10?(dx*u>0?'진행 방향':'진행 반대쪽'):(dx>0?'화면 오른쪽':'화면 왼쪽');
    set(2,tilt>45?'가로 이동 우세':'상승 우세','골반 상승 '+Math.round(dy)+'px, '+dir+' '+Math.round(Math.abs(dx))+'px · 수직 기준 '+tilt+'°.',
@@ -320,7 +334,12 @@ function personalReview(a,frames,peak){
     elev< -15?'팔꿈치가 어깨 아래에 머뭅니다. 공 없이 천천히 팔을 당겨 어깨 높이에서 멈춰 보고 같은 시점과 비교하세요.':'팔꿈치가 어깨 높이 부근까지 올라옵니다. 더 높이 들기보다 이 위치에서 손이 앞으로 나가는 순서를 비교하세요.');
   }
  }
- if(lag!=null&&supported){
+ if(meta.lift&&plant!=null&&take!=null){
+  set(1,'발목·골반 기준','디딤 후보에서 도약까지 영상 기준 '+ms(take,plant)+'ms입니다.','골반이 가장 낮을 때부터 발이 뜰 때까지 멈추는 구간이 있는지 보세요.');
+ }
+ if(meta.turn&&t(land)-t(take)>1.1){
+  set(4,'방향 전환 확인','영상의 재생 시간이 길어 정점 대비 타격 시차 평가는 보류했습니다.','손과 공이 가까워질 때 몸이 계속 올라가는지 확인하세요.');
+ }else if(lag!=null&&supported){
   const phase=lag===0?'과 같은 프레임':('보다 '+Math.abs(lag)+'ms '+(lag>0?'뒤':'앞'));
   set(4,late?'정점 이후':early?'정점 이전':'정점 부근','타격 후보가 '+(proxy?'머리':'골반')+' 정점'+phase+'입니다.',
    late?'정점을 지난 뒤 공의 방향이 바뀌었는지 확인하세요. 다음에는 팔 당기기를 조금 먼저 시작해 차이를 비교하세요.':
@@ -470,9 +489,15 @@ function courtCue(a,review,i){
    '도움닫기 시작부터 발 디딤까지 약 '+dt(start,plant)+' 걸렸어요.',
    slow?'같은 토스에서 출발을 조금 늦춰 보세요. 중간에 멈추는 시간이 줄었는지 비교하세요.':'발을 디딜 때까지 같은 리듬으로 세 번 반복해 보세요.'];
  }
+ if(i===1&&a.data.auto.lift&&take>plant)return ['발을 딛고 골반이 낮아져요','영상에서 도약 후보까지 '+dt(plant,take)+' 남은 장면이에요.','골반이 낮아졌다가 멈추지 않고 올라가는지 느린 화면으로 보세요.'];
  if(i===1&&take>plant)return ['발을 딛고 올라가는 순간',
   '발 디딤부터 '+(alt&&!alt.shoe?'몸이 올라갈':'도약할')+' 때까지 약 '+dt(plant,take)+' 걸렸어요.',
   '마지막 두 발을 짚는 소리에 맞춰 보세요. 두 번째 발까지 쉬지 않고 이어지나요?'];
+ if(i===2&&a.data.auto.lift){
+  const from=hip(P(a,take)),to=hip(P(a,spikeReview.metrics(a).peak));
+  if(trusted(from)&&trusted(to)&&from.y-to.y>4)return ['도약 후 골반의 움직임','화면에서 위로 약 '+Math.round(from.y-to.y)+'px, 옆으로 약 '+Math.round(Math.abs(from.x-to.x))+'px 움직였어요.','마지막 발을 디딘 곳과 착지한 곳을 바닥 선으로 비교해 보세요.'];
+  return ['발목과 골반이 올라갔어요','한쪽 발이 가려져 도약 시간을 추정했어요.','옆에서 촬영해 두 발이 바닥에서 떨어지는 순서를 확인하세요.'];
+ }
  if(i===2){
   const u=a.data.track?.[take],v=a.data.track?.[alt?.peak];
   if(status==='허리 부근 이동 추정'&&u&&v&&!u.h&&!v.h&&u.y-v.y>5){
@@ -484,23 +509,31 @@ function courtCue(a,review,i){
   if(['가로 이동 우세','상승 우세'].includes(status))return [status==='가로 이동 우세'?'가로 이동이 더 커요':'위로 더 많이 올라가요','도약부터 정점까지 화면 속 골반의 움직임을 비교했어요.','바닥 선을 기준으로 도약한 곳과 착지한 곳을 비교하세요.'];
  }
  if(i===3){
+  if(draw==null&&hit!=null)return ['팔을 당기는 구간을 확인하세요','도약부터 타격 후보까지 '+dt(take,hit)+' 구간입니다. 팔꿈치는 가려졌어요.','여기서는 각도를 판단하기 어려워요. 옆에서 찍은 영상과 팔의 이동 순서를 비교하세요.'];
   if(status==='팔꿈치가 낮게 보임')return ['팔꿈치가 어깨 아래에 있어요','타격 직전 팔을 접은 두 장면에서 확인했어요.','공 없이 천천히 팔을 당겨 어깨 높이에서 멈추고 비교해 보세요.'];
   if(draw!=null&&hit>draw&&c.moment!=null)return ['뒤쪽 팔이 보이는 구간이에요','약 '+dt(draw,hit)+' 뒤 공의 방향이 바뀌어요. 팔꿈치는 가려졌어요.','느린 화면에서 앞손이 내려갈 때 타격 팔이 앞으로 이어지는지 보세요.'];
   if(status==='어깨 높이 부근 이상')return ['팔꿈치가 어깨 높이까지 올라와요','타격 직전 두 장면에서 팔을 접은 모습이 보여요.','팔꿈치를 당긴 다음 손이 공을 향하는 순서로 천천히 반복하세요.'];
+ }
+ if(i===4&&hit!=null&&a.data.auto.turn){
+  const peak=spikeReview.metrics(a).peak;
+  if(sec(a,land)-sec(a,take)>1.1)return ['공이 방향을 바꾼 순간','영상에서 도약 후보 '+dt(take,hit)+' 뒤예요. 손과 공의 접촉은 추정입니다.','이 장면에서 어깨가 올라오는 순간과 손이 공을 향해 뻗는 순서를 확인하세요.'];
+  if(peak!=null)return ['공이 방향을 바꾼 순간',Math.abs(peak-hit)<=2?'골반이 가장 높을 때와 비슷해요.':'영상에서 골반이 가장 높을 때보다 약 '+dt(hit,peak)+(hit<peak?' 앞서':' 늦게')+' 공의 방향이 바뀌었어요.','같은 높이의 토스를 세 번 받아 보세요. 공을 만날 때 몸이 올라가는지 내려오는지 확인하세요.'];
  }
  if(i===4&&hit!=null){
   const peak=alt?.peak??spikeReview.metrics(a).peak;
   if(peak!=null&&['정점 부근','정점 이후','정점 이전'].includes(status)){
    const near=status==='정점 부근',late=hit>peak;
    return [near?'정점 부근에서 타격한 듯해요':late?'내려오며 타격한 듯해요':'올라가며 타격한 듯해요',
-    (alt?'머리':'골반')+'가 가장 높을 때'+(peak===hit?'': '보다 약 '+dt(hit,peak)+(late?' 뒤':' 앞'))+(alt?' 공의 방향이 바뀌었어요.':' 공과 손목이 가까워졌어요.'),
+    (alt?'머리':'골반')+'가 가장 높을 때'+(peak===hit?'': '보다 약 '+dt(hit,peak)+(late?' 뒤':' 앞'))+(alt||a.data.auto.turn?' 공의 방향이 바뀌었어요.':' 공과 손목이 가까워졌어요.'),
     near?'같은 높이의 토스를 세 번 받아 보세요. 정점 부근에서 다시 공을 만나는지 보세요.':late?'같은 토스에서 팔을 조금 일찍 당겨 보세요. 정점과의 시간 차이를 비교하세요.':'같은 토스에서 조금 더 올라간 뒤 공을 만나 보세요.'];
   }
+  if(a.data.auto.turn)return ['공이 방향을 바꾼 순간','손과 공의 접촉은 확인하기 어려워요.','분홍색 선이 시작하는 위치와 손의 위치를 비교하세요.'];
   return ['손목이 가장 높아진 순간','공과 손의 접촉은 확인되지 않았어요.','다음에는 공과 타격하는 손이 함께 보이게 찍어 주세요.'];
  }
  if(i===5){
   if(status==='한쪽 치우침 확인')return ['착지 후 골반이 한쪽에 있어요','양발 사이의 중심과 골반 위치에 차이가 보여요.','착지 자세를 한 박자 유지하고 골반이 두 발 사이에 오는지 보세요.'];
   if(status==='중앙 부근')return ['골반이 양발 사이에 있어요','착지 직후 골반의 위치를 확인했어요.','한 박자 균형을 잡은 뒤 다음 동작으로 이어가세요.'];
+  if(a.data.auto.lift)return ['발목이 다시 내려왔어요','영상 기준 도약부터 착지 후보까지 '+dt(take,land)+' 걸렸어요.','발이 닿은 뒤 첫걸음이 어느 방향으로 향하는지 확인하세요.'];
   if(alt?.shoe)return ['신발이 바닥으로 돌아와요',hit==null?'신발의 하단과 바닥 위치를 비교했어요.':'타격 후보 약 '+dt(hit,land)+' 뒤예요. 신발 기준 체공 추정은 '+dt(take,land)+'예요.','첫발이 닿은 뒤 한 박자 멈춰 보세요. 다음 걸음 없이 균형을 잡을 수 있나요?'];
   if(alt)return ['착지는 머리 높이로 추정했어요',hit!=null?'타격 추정 시점에서 약 '+dt(hit,land)+' 뒤 머리의 하강이 끝나요.':'머리 움직임으로 착지 구간을 추정했어요.','발이 다시 보일 때 몸이 계속 쏠리는지, 다음 걸음을 내딛는지 확인하세요.'];
  }
@@ -510,6 +543,7 @@ function stageEvidence(a,r,i){
  const z=a.data.auto?.proxy,j=r.joints;
  if(i===1&&j.knee)return (j.kneeNote.includes('양쪽')?'양쪽 무릎 ':'무릎 ')+j.knee+(j.kneeNote.includes('가림')?' · 추정':' · 화면 각도');
  if(i===4&&j.elbow)return '팔꿈치 '+j.elbow+(j.fit?' · 윤곽 추정':' · 화면 각도');
+ if(a.data.auto.lift&&(i===2||i===5))return '발목 · 골반 기준 추정';
  if(z?.shoe&&(i===2||i===5))return '신발 기준 체공 약 '+(sec(a,z.land)-sec(a,z.take)).toFixed(2)+'초';
  return '';
 }

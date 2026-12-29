@@ -37,11 +37,11 @@ function line(c,p,q,col,w=3,dash=false){if(!p||!q)return;c.beginPath();c.setLine
 function dot(c,p,r,col){if(!p)return;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.fillStyle=col;c.fill()}
 function text(c,str,x,y,color=white,size=21){c.fillStyle=color;c.font='600 '+size+'px system-ui';c.fillText(str,x,y)}
 function cameraCenter(a){
- const center=f=>{const p=P(a,f),proxy=a.data.auto?.proxy;
+ const center=f=>{if(a.data.zones?.[f])return a.data.zones[f];const p=P(a,f),proxy=a.data.auto?.proxy;
  if(a.data.track?.[f])return a.data.track[f];
  if(proxy&&p[1]&&f>=proxy.take-6&&f<=proxy.land+6)return {x:p[1].x,y:p[1].y+a.v.videoHeight*.056};
  return hip(p)||p[1]||p[8]||p[9]};
- const point=center(a.f);
+ const point=a.data.zones?.[a.f]||center(a.f);
  if(!zoom||!a.data.auto)return point;
  let x=0,y=0,n=0;
  for(let f=Math.max(0,a.f-3);f<=Math.min(a.n-1,a.f+3);f++){
@@ -145,6 +145,14 @@ function cleanOverlay(a,pt,X,W,overview,stage,full){
   ctx.fillStyle='#0d1019ec';ctx.fillRect(x,y,w,39);text(ctx,label,x+12,y+27,color,22);
  };
  ctx.shadowColor='#0c0c16';ctx.shadowBlur=3;
+ const lock=a.data.zones?.[f];
+ if(lock){
+  const u=pt(lock),r=lock.size||a.v.videoHeight*.055;
+  const b=pt({x:lock.x+r,y:lock.y+1.18*r});
+  ctx.save();ctx.strokeStyle='#6cebd4';ctx.lineWidth=3;ctx.setLineDash([8,6]);
+  ctx.strokeRect(2*u.x-b.x,2*u.y-b.y,2*(b.x-u.x),2*(b.y-u.y));ctx.restore();
+  tag(lock,'위치 추정',green);
+ }
  if(overview){
   if(p[1]){
    const u=pt(p[1]),x=clamp(u.x-59,X+8,X+W-128),y=clamp(u.y-86,8,C.height-48);
