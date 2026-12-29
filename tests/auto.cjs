@@ -119,6 +119,11 @@ async function suite(engine){
  let result=await snap();console.log(engine.name(),result);
  assert(result.meta?.near&&result.meta.balls>=30&&result.marks[4]>=19&&result.marks[4]<=23&&result.apex!=null);
  assert(await p.isVisible('#autoReport'));
+ assert(await p.isVisible('#analysisChart'));
+ assert(await p.isVisible('#makeFilm'));
+ await p.keyboard.press('3');assert.equal(await p.evaluate(()=>s.f),result.marks[2]);
+ await p.click('#makeFilm');await p.click('#closeFilm');await done();
+ assert.equal(await p.evaluate(()=>s.f),result.marks[2]);
  assert.equal(await p.locator('.phaseCoach').count(),6);
  await p.locator('.phaseCoach button').nth(4).click();
  assert.equal(await p.evaluate(()=>s.f),result.marks[4]);
@@ -146,6 +151,7 @@ async function suite(engine){
  }), 'decoded frames after analysis');
  for(const width of [320,375,390,430,768,1280]){
   await p.setViewportSize({width,height:780});
+  assert(await p.isVisible('.ver'));
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+width);
  }
  if(process.env.SHOTS)await p.screenshot({path:'/tmp/result.png'});
@@ -170,6 +176,26 @@ async function suite(engine){
  await p.evaluate(simulate,'one');await p.click('#autoRetry');await done();assert((await snap()).meta.near);
  await p.click('#expertMode');await p.setInputFiles('#file',empty);
  await p.waitForFunction(()=>!busy&&s.n&&!s.data.auto);assert(await p.isHidden('#autoDialog'));
+ await p.click('#simpleMode');await p.click('#openToss');
+ assert.equal(await p.evaluate(()=>idx),0);
+ await p.setInputFiles('#file',moving);await p.waitForFunction(()=>!busy&&s.n);
+ await p.evaluate(()=>{
+  s.data.ref=[{x:220,y:180},{x:220,y:116},{x:140,y:180}];
+  s.data.marks=[0,3,6,9,31];s.data.points[6]={0:{x:250,y:165}};
+  const o=flight(s);for(let f=6;f<=31;f++)s.data.points[f]={0:o.b.px(o.ideal(f))};refresh();
+ });
+ assert.equal(await p.evaluate(()=>flight(s).score),'100.0%');
+ if(await p.evaluate(()=>!!window.VideoEncoder&&!!window.VideoFrame)){
+  await p.click('#makeFilm');await p.waitForFunction(()=>!busy,null,{timeout:90000});
+  assert(await p.isVisible('#saveFilm'),await p.innerText('#filmState'));
+  const [download]=await Promise.all([p.waitForEvent('download'),p.click('#saveFilm')]);
+  const path=await download.path();
+  const probe=spawnSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height,duration','-of','json',path]);
+  const video=JSON.parse(probe.stdout).streams[0];
+  assert.equal(video.codec_name,'h264');assert.equal(video.width,720);assert.equal(video.height,1200);assert(+video.duration>12);
+  assert.equal(spawnSync('ffmpeg',['-v','error','-xerror','-i',path,'-f','null','-']).status,0);
+  await p.click('#closeFilm');console.log('PASS',engine.name(),'MP4 download and decode');
+ }
  assert.deepEqual(errors,[]);
  console.log('PASS',engine.name(),'auto, left, right, selection, cancellation, missing, error, retry, restore, expert');
  }finally{await b.close()}

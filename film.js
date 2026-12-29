@@ -1,0 +1,207 @@
+'use strict';
+(()=>{
+ const dialog=$('filmDialog'),player=$('filmPlayer'),save=$('saveFilm'),share=$('shareFilm'),state=$('filmState'),bar=$('filmProgress');
+ const width=720,height=1200;
+ let working=false,abort=false,url,file;
+ function release(){
+  player.pause();player.removeAttribute('src');player.load();
+  if(url)URL.revokeObjectURL(url);
+  url=file=null;save.removeAttribute('href');
+ }
+ $('closeFilm').onclick=()=>{if(working){abort=true;state.textContent='취소 중…'}else dialog.close()};
+ dialog.oncancel=e=>{if(working){e.preventDefault();$('closeFilm').click()}};
+ dialog.onclose=release;
+ share.onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')state.textContent='공유가 제한되어 있습니다. MP4 다운로드를 이용하세요.'}};
+ $('openToss').onclick=()=>{if(!busy){quickAnalyze.expert();tab(0)}};
+ window.filmUI=()=>{
+  const single=!cmp()&&!!s.n,has=single&&(M(s).some(Number.isInteger)||Object.keys(s.data.points).length>0);
+  document.body.classList.toggle('hasTrace',!!has);
+  $('movieTools').hidden=!has;
+  $('openToss').hidden=!quickAnalyze.simple();
+  $('tossHelp').hidden=idx!==0&&idx!==1;
+  $('filmHint').textContent='일반 재생 → 0.25배속과 정지 해설 · 무음 · 12초 초과 영상은 주요 구간만 저장합니다.';
+ };
+ // One silent AVC track. Each sample carries its own duration so annotated
+ // stills do not require duplicating the same high-resolution bitmap.
+ function pack(samples,avcc){
+  const bytes=(...x)=>new Uint8Array(x),word=n=>bytes(n>>8,n),int=n=>bytes(n>>>24,n>>>16,n>>>8,n);
+  const str=s=>new TextEncoder().encode(s),zero=n=>new Uint8Array(n);
+  function box(tag,...items){
+   const size=items.reduce((n,v)=>n+v.length,8),a=new Uint8Array(size);
+   a.set(int(size));a.set(str(tag),4);let start=8;
+   for(const q of items){a.set(q,start);start+=q.length}return a;
+  }
+  const full=(tag,...p)=>box(tag,int(0),...p);
+  const ftyp=box('ftyp',str('isom'),int(512),str('isomiso2avc1mp41'));
+  const matrix=[65536,0,0,0,65536,0,0,0,1073741824].map(int);
+  const duration=samples.reduce((n,q)=>n+q.ms,0),clock=[zero(8),int(1000),int(duration)];
+  const mvhd=full('mvhd',...clock,int(65536),word(256),zero(10),...matrix,zero(24),int(2));
+  const tkhd=box('tkhd',int(7),zero(8),int(1),int(0),int(duration),zero(16),...matrix,int(width*65536),int(height*65536));
+  const mdhd=full('mdhd',...clock,word(0x55c4),word(0));
+  const hdlr=full('hdlr',int(0),str('vide'),zero(12),str('Volley Lab\0'));
+  const dinf=box('dinf',full('dref',int(1),box('url ',int(1))));
+  const avc1=box('avc1',zero(6),word(1),zero(16),word(width),word(height),int(0x480000),int(0x480000),int(0),word(1),zero(32),word(24),word(65535),box('avcC',avcc));
+  const keys=samples.flatMap((q,i)=>q.key?[int(i+1)]:[]);
+  const stbl=box('stbl',full('stsd',int(1),avc1),
+   full('stts',int(samples.length),...samples.flatMap(q=>[int(1),int(q.ms)])),
+   full('stss',int(keys.length),...keys),full('stsc',int(1),int(1),int(samples.length),int(1)),
+   full('stsz',int(0),int(samples.length),...samples.map(q=>int(q.data.length))),
+   full('stco',int(1),int(ftyp.length+8)));
+  const minf=box('minf',box('vmhd',int(1),zero(8)),dinf,stbl);
+  const moov=box('moov',mvhd,box('trak',tkhd,box('mdia',mdhd,hdlr,minf)));
+  const data=samples.map(q=>q.data);
+  return new Blob([ftyp,int(data.reduce((n,q)=>n+q.length,8)),str('mdat'),...data,moov],{type:'video/mp4'});
+ }
+ function plan(a){
+  const attack=isAttack(a.i),review=attack?attackReview(a):null;
+  const rows=review?.rows||(attack?spike:toss).map(([name,,tip],i)=>({name,tip,f:M(a)[i],detail:'장면별 연습 포인트',basis:'지정 시점'}));
+  if(review&&review.frames[3]==null&&review.frames[4]!=null&&rows[3].f!=null){
+   rows[3]={...rows[3],f:Math.floor((rows[3].f+review.frames[4])/2),basis:'확인 구간 중간 프레임 · 팔 당기기 시점 미확인'};
+  }
+  const t=f=>sec(a,f),anchors=rows.filter(q=>q.f!=null).sort((x,y)=>x.f-y.f);
+  const all=Object.keys(a.data.points).map(Number).sort((x,y)=>x-y);
+  const center=review?.frames[4]??M(a)[attack?4:2]??anchors[0]?.f??all[0]??a.f;
+  const start=Math.max(0,Math.min(t(center)-1.6,t(anchors[0]?.f??center)-.35));
+  const end=Math.min(a.v.duration,Math.max(t(center)+1,t(anchors.at(-1)?.f??center)+.5));
+  const left=Math.max(start,t(center)-5),right=Math.min(end,t(center)+5);
+  const sequence=[];
+  function segment(lo,hi,slow){
+   const first=frame(a,lo),last=frame(a,hi);
+   for(let f=first;f<=last;f++){
+    const duration=(f<a.n-1?t(f+1):a.v.duration)-t(f);
+    const row=anchors.findLast(q=>q.f<=f);
+    sequence.push({f,ms:Math.max(1,Math.round(duration*(slow?4000:1000))),row:slow?row:null,slow});
+    if(slow)for(const q of anchors.filter(q=>q.f===f))sequence.push({f,ms:q.tip?3600:2550,row:q,slow,hold:true});
+   }
+  }
+  segment(a.v.duration<=12?0:left,a.v.duration<=12?a.v.duration:right,false);
+  segment(left,right,true);
+  sequence.push({f:center,ms:3400,summary:true});
+  if(sequence.length>4000)throw Error('long');
+  const spanText=(i,j)=>span(a,i,j)?span(a,i,j).toFixed(2)+'초':'—';
+  const o=attack?null:flight(a);
+  const metrics=review?.intervals.slice(-3)??(attack?[['전체 체공',spanText(2,5)],['도약 → 타격',spanText(2,4)],['타격 → 착지',spanText(4,5)]]:
+   [['정확도',o.score||'—'],['비행시간',o.T?o.T.toFixed(2)+'초':'—'],['목표 이탈',o.delta||'—']]);
+  return {sequence,metrics,attack,review,o,anchors};
+ }
+ function paint(c,a,book,item,ratio){
+  const accent='#ff97b4',ice='#78e4d1',muted='#bebfce',white='#fffafc';
+  function rect(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
+  function label(msg,x,y,size,color=white,weight=650,max=660){
+   c.font=weight+' '+size+'px system-ui,sans-serif';c.fillStyle=color;c.fillText(msg,x,y,max);
+  }
+  function wrap(msg,y,size,color,lines){
+   c.font='550 '+size+'px system-ui,sans-serif';
+   let line='',count=0;
+   for(const part of msg.split(' ')){
+    const next=(line+' '+part).trim();
+    if(c.measureText(next).width>644&&line){
+     label(line,34,y,size,color,550);line=part;y+=size+8;
+     if(++count===lines)return;
+    }else line=next;
+   }
+   if(line)label(line,34,y,size,color,550);
+  }
+  const {attack,metrics,review,o}=book,{row,f,slow,hold,summary}=item;
+  rect(0,0,width,height,'#0e0f16');rect(26,26,6,33,accent);
+  label(attack?'스파이크 분석':'토스 분석',48,55,30);
+  label('VOLLEY LAB   /   '+document.querySelector('.ver').textContent,460,53,20,accent,800,232);
+  rect(24,80,672,504,'#06070a');
+  zoom=!!(attack&&(slow||summary)&&cameraCenter(a));
+  if(C.width!==960||C.height!==720){C.width=960;C.height=720;}
+  ctx.fillStyle='#06070a';ctx.fillRect(0,0,960,720);view(a,0,960);
+  c.drawImage(C,24,80,672,504);
+  rect(24,584,672,5,'#392431');rect(24,584,672*ratio,5,accent);
+  label(fmt(sec(a,f))+'   /   F'+(f+1),28,621,20,muted);
+  label(summary?'분석 요약':hold?'정지 해설':slow?'0.25×   느린 화면':'1×   전체 흐름',518,621,21,accent,700,172);
+  const stage=row?row.name+'  ·  '+(row.check?.status??row.basis):summary?'핵심 기록':slow?'동작 준비':'동작 흐름';
+  label(stage,32,668,30,white,750);
+  const first=review?.checks.find(q=>q.tip);
+  const note=attack?(a.data.auto?.proxy?'가림으로 머리 움직임을 추적했습니다. 상승·하강 구간은 실제 체공시간과 다를 수 있습니다.':'파란색은 관절과 골반 경로, 분홍색은 타격 손목 경로입니다.'):
+   (o.ideal?'안테나 안쪽 0.5m, 네트 위 0.7m 기준 · 초록은 오차 21cm 이내, 노랑은 초과입니다.':'기준점이나 공 좌표가 부족해 기준 궤적 판정을 보류합니다.');
+  wrap(row?[row.detail,row.tip].filter(Boolean).join(' '):summary&&first?[first.detail,first.tip].join(' '):note,706,23,muted,4);
+  if(!attack&&o.dir)label('목표 이탈  '+o.dir,32,827,20,accent);
+  else if(!attack&&o.ideal&&o.total!==o.n)label('공 추적 '+o.n+' / '+o.total+'프레임 · 정확도 보류',32,827,19,accent);
+  else if(row)label(row.basis,32,827,19,accent);
+  else if(review)label('영상 측정 가능 항목   '+review.checks.filter(q=>q.tip).length+' / 6',32,827,19,ice);
+  metrics.forEach(([k,v],i)=>{
+   const x=24+226*i;rect(x,847,218,94,'#21212e');
+   label(k,x+13,879,19,muted,600,192);label(v,x+13,923,30,ice);
+  });
+  graph();
+  label($('graphHead').textContent,27,981,22);
+  label($('graphUnit').textContent,332,981,17,muted,500,360);
+  c.drawImage(G,22,992,676,135);
+  label(attack?(a.data.auto?.proxy?'그래프  파랑 · 골반   노랑 · 머리   /   점선 관절은 추정':'파랑 · 관절과 골반    분홍 · 손목    점선 · 추정 또는 가림'):'흰 점선 · 기준 포물선    공 지름 21cm 기준',26,1145,18,muted);
+  label('단일 카메라 추정치   /   빈 구간은 측정 불가',26,1180,19,accent);
+ }
+ async function render(a){
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const c=canvas.getContext('2d',{alpha:false});
+  const config={codec:'avc1.42001f',width,height,bitrate:3100000,framerate:30,latencyMode:'quality',avc:{format:'avc'}};
+  if(!window.VideoEncoder||!window.VideoFrame||!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('codec');
+  const book=plan(a),samples=[],timing=new Map();
+  let avcc,error,total=0,size=0;
+  const encoder=new VideoEncoder({
+   output(chunk,meta){
+    if(meta?.decoderConfig?.description)avcc=new Uint8Array(meta.decoderConfig.description).slice();
+    // Some WebKit encoders round presentation times down by a microsecond.
+    const stamp=Math.round(chunk.timestamp/1000)*1000;
+    if(stamp!==total*1000||!timing.has(stamp)){error=Error('order');return}
+    const data=new Uint8Array(chunk.byteLength);chunk.copyTo(data);
+    const ms=timing.get(stamp);total+=ms;size+=chunk.byteLength;
+    samples.push({ms,key:chunk.type==='key',data});
+   },error:e=>{error=e}
+  });
+  function check(){if(abort)throw Error('cancel');if(error)throw error;if(size>120000000)throw Error('long')}
+  const sleep=()=>new Promise(r=>setTimeout(r,10));
+  try{
+   encoder.configure(config);
+   let pts=0;
+   for(const [i,item] of book.sequence.entries()){
+    check();
+    if(i%5===0){
+     bar.value=i/book.sequence.length;
+     state.textContent='기기에서 만드는 중 · '+Math.floor(bar.value*100)+'%  화면을 열어 두세요.';
+     await sleep();
+    }
+    await moveTo(a,item.f);check();
+    paint(c,a,book,item,(i+1)/book.sequence.length);
+    const picture=new VideoFrame(canvas,{timestamp:pts*1000,duration:item.ms*1000});
+    timing.set(pts*1000,item.ms);pts+=item.ms;
+    try{encoder.encode(picture,{keyFrame:item.hold||item.summary||i%45===0})}finally{picture.close()}
+    if(encoder.encodeQueueSize>8){await encoder.flush();check()}
+   }
+   await encoder.flush();check();
+   if(!avcc||samples.length!==book.sequence.length||total!==pts)throw Error('encode');
+   return pack(samples,avcc);
+  }finally{if(encoder.state!=='closed')encoder.close()}
+ }
+ $('makeFilm').onclick=async()=>{
+  if(working||busy||cmp()||!s.n||rec?.state==='recording')return;
+  stop();busy=working=true;abort=false;
+  const a=s,start=a.f,original=a.v.onseeked,oldZoom=zoom,oldOverlay=showOverlays;
+  a.v.onseeked=null;showOverlays=true;
+  player.hidden=save.hidden=share.hidden=true;bar.hidden=false;bar.value=0;
+  $('closeFilm').textContent='취소';state.textContent='분석 영상을 준비합니다.';
+  $('stage').scrollIntoView({block:'center',behavior:'instant'});dialog.showModal();
+  try{
+   const blob=await render(a);
+   url=URL.createObjectURL(blob);player.src=save.href=url;player.hidden=save.hidden=false;
+   save.download='Volley-Lab-'+(isAttack(idx)?'Spike':'Toss')+'-'+Date.now()+'.mp4';
+   file=new File([blob],save.download,{type:'video/mp4'});
+   share.hidden=!(navigator.share&&navigator.canShare?.({files:[file]}));
+   state.textContent='완료 · '+(blob.size/1e6).toFixed(1)+' MB · '+(share.hidden?'MP4 다운로드를 눌러 저장하세요.':'다운로드하거나 공유 메뉴에서 저장하세요.');
+  }catch(e){
+
+   if(abort)dialog.close();
+   else state.textContent=e.message==='codec'?'이 브라우저에서 MP4 인코딩을 지원하지 않습니다. 전문가 모드의 화면 녹화를 이용해 보세요.':e.message==='long'?'영상이 너무 큽니다. 짧은 구간으로 다시 시도하세요.':'영상 제작에 실패했습니다. 분석 결과는 유지됩니다. 다시 시도해 주세요.';
+  }finally{
+   bar.hidden=true;$('closeFilm').textContent='닫기';
+   zoom=oldZoom;showOverlays=oldOverlay;
+   try{await moveTo(a,start)}catch{a.f=frame(a,a.v.currentTime)}
+   a.v.onseeked=original;busy=working=false;refresh();
+  }
+ };
+ window.filmUI();
+})();
