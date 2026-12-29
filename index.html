@@ -7,7 +7,7 @@
 
 <main>
 <header>
- <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v0.43</small></div>
+ <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v0.44</small></div>
  <div class="actions"><button id="guide">▶ 사용법</button><button id="settings" aria-label="Google 연결 설정">연결 설정</button>
  <button id="login"><span class="googleMark">G</span> Google 로그인</button></div>
 </header>
@@ -15,7 +15,8 @@
 <small id="driveInfo" hidden></small>
 <div id="driveStatus" class="row" hidden><span id="account"></span><span class="sp"></span><button id="logout">로그아웃</button></div>
 <div class="autoMode" role="group" aria-label="분석 모드">
-<button id="simpleMode" aria-pressed="true">자동 분석</button><button id="expertMode" aria-pressed="false">전문가 모드</button></div>
+<button id="simpleMode" aria-pressed="true">자동 분석</button><button id="openToss">토스 분석</button><button id="expertMode" aria-pressed="false">전문가 모드</button></div>
+<p id="tossHelp" class="note" hidden>토스 분석은 기준점과 시점 지정이 필요합니다. 백토스 A 또는 B에 영상을 열고, 릴리스와 도착을 지정한 뒤 ‘추적점 · 기준 길이 설정’에서 기준점 세 곳과 공 중심을 표시하세요. 두 영상은 ‘두 토스 비교’에서 볼 수 있습니다.</p>
 <div class="row titlebar"><div><span class="tag">MOTION ANALYSIS</span><h1>배구 자세 분석</h1></div><span class="sp"></span>
 <div class="row" id="sources"><label class="btn primary">＋ 기기 영상<input type="file" id="file" accept="video/*,.mov,.mp4"></label><button id="drive">Drive에서 열기</button></div></div>
 <div id="cloudProgress" hidden role="status"></div>
@@ -60,6 +61,7 @@
 <button id="clearLoop" aria-label="반복 구간 지우기">초기화</button>
 <small id="loopNote" role="status"></small>
 </div>
+<div id="movieTools" hidden><button id="makeFilm" class="primary">분석 영상 만들기 · MP4</button><small id="filmHint"></small></div>
 <div class="row legend" id="legend"></div><div id="hint"></div></div></div>
 <div id="syncTools" hidden class="box"><div class="tools"><b>타격 동기화</b><button data-sync="0">도약</button><button data-sync="500">타격</button><button data-sync="1000">착지</button></div><p class="note">두 영상의 도약·타격·착지를 각각 0·50·100%에 맞춥니다. 구간별 재생 속도는 다릅니다. 프레임 이동은 A 기준입니다.</p></div>
 <div id="studio" class="box" hidden>
@@ -116,7 +118,7 @@
 <div class="tools"><button id="track">10프레임 추적</button><button id="reuse">같은 영상 불러오기</button><label>타격 손 <select id="hand"><option value="7">오른손</option><option value="6">왼손</option></select></label><label>영상 FPS <input id="fps" type="number" min="1" max="240" step=".001" value="30"></label></div>
 <p class="note" id="fpsNote"></p><div class="tools"><button id="record">화면 녹화</button></div>
 </details>
-<div class="box"><div class="row"><h2 id="graphHead">공의 이동 궤적</h2><span class="sp"></span><small id="graphUnit">시간에 따른 높이</small></div><canvas id="chart" aria-label="그래프를 눌러 시점 이동" width="1000" height="200"></canvas><small id="graphJump" hidden>그래프를 누르면 해당 장면으로 이동합니다. </small><small id="graphNote"></small></div>
+<div class="box" id="analysisChart"><div class="row"><h2 id="graphHead">공의 이동 궤적</h2><span class="sp"></span><small id="graphUnit">시간에 따른 높이</small></div><canvas id="chart" aria-label="그래프를 눌러 시점 이동" width="1000" height="200"></canvas><small id="graphJump" hidden>그래프를 누르면 해당 장면으로 이동합니다. </small><small id="graphNote"></small></div>
 </section><aside>
 <div class="box" id="autoCard">
 <span class="tag">AUTO &nbsp; / &nbsp; SPIKE</span>
@@ -211,8 +213,14 @@
 <p class="note">홈 화면에서 Volley Lab 아이콘을 눌러 실행하세요. Google Drive 연결과 사용법 영상 재생에는 인터넷이 필요합니다.</p>
 <button class="primary" id="installNow" hidden>앱 설치</button>
 </dialog>
-<dialog id="info"><h2>자동 분석 사용법</h2><p>기기 영상이나 Drive 영상을 열면 자동으로 분석합니다. 여러 명이면 본인 번호만 누르세요. 결과 카드에서 시점을 누르면 그 장면으로 이동합니다. 분석 저장과 원본 업로드는 별도로 선택하세요.</p><h2>전문가 모드 사용법</h2><ol><li>Google 로그인 후 기기 영상을 열고 원본 영상 업로드를 누르세요. Drive에서 열기가 보이면 이미 보관한 영상도 선택할 수 있습니다. 내 영상 열기에서는 앱으로 업로드한 원본과 분석을 확인합니다. 분석 저장 또는 이 시도 자동 저장을 선택하세요. 내 영상 · 성장 대시보드에서 이전 분석을 다시 열 수 있습니다.</li><li>스파이크 또는 토스 탭을 고른 뒤 기기 영상이나 Google Drive에서 파일을 선택하세요. 시작할 시점에서 ‘선수 선택’을 누르고 선수의 몸통을 찍은 뒤 관절 분석을 실행하세요. 점선은 신뢰도가 낮거나 가려진 관절의 추정값입니다.</li><li>각 탭에서 영상을 엽니다. 한 파일에 여러 장면이 있다면 다른 탭의 ‘같은 영상 불러오기’를 사용하세요. 원래 촬영 속도로 재생되는 영상이 필요합니다.</li><li>시작점과 끝점을 차례로 지정하면 반복 재생을 켤 수 있습니다. 고관절 또는 공 그래프를 누르면 해당 시점으로 이동합니다. 스파이크는 ‘동작 시점 추천’에서 후보를 한 장면씩 보고 적용하세요. 공이 보이지 않을 때는 손목 최고점을 타격 후보로 제시합니다.</li><li>원하는 프레임에서 단계 옆 ＋를 누르세요. 등록한 단계 이름을 누르면 해당 시점으로 이동합니다. 백토스의 릴리스는 공이 손에서 떨어지는 첫 프레임, 도착은 공격수가 공을 치는 순간입니다.</li><li>‘추적점 · 기준 길이 설정’에서 기준점 세 곳을 선택해 화면을 찍습니다. 스파이크는 기준점을 생략해도 픽셀 단위의 높이 변화를 볼 수 있습니다. 기준이 보이지 않으면 거리 계산은 생략하세요.</li><li>공과 관절을 선택해 화면에 표시하세요. 다음 관절로 자동 전환할 수 있습니다. ‘10프레임 추적’은 이전 영상 조각을 찾아 위치를 추정합니다. 빠른 움직임이나 가림이 있으면 한 프레임씩 확인해 수정하세요. 가림은 직접 지정합니다.</li><li>타격을 지정하고 ‘접촉점 찍기’를 누른 뒤 손과 공이 실제로 맞닿은 곳을 누르세요. 공 중심과 접촉점은 별도로 표시합니다. 가려져 있다면 추측해서 찍지 마세요. 타격 이후 연속된 공 중심으로 화면상 비행각과 속도를 추정합니다.</li>
-<li>스파이크의 토스와 공격 리듬에서 세터 릴리스를 표시하고 속도 정점을 눌러 이동하세요. 이전 기록의 2D 기울기를 수평 회전으로 해석하지 마세요. 발 디딤부터 타격까지 선수 관절 분석을 다시 실행하면 깊이 추정값이 추가됩니다.</li><li>스파이크 A와 B를 각각 열어 도약, 타격, 착지를 지정하고 A/B 비교를 누르세요. 분석 리포트에서 PDF를 내려받을 수 있습니다. 로그인하면 Drive에 저장한 분석이 누적되고 로그아웃 중에는 이 브라우저에만 성장 기록을 추가합니다.</li><li>두 토스의 릴리스와 도착이 지정되면 비행 진행률에 맞춰 나란히 봅니다. 화면 녹화는 표시한 궤적과 단계별 연습 포인트를 영상 위에 넣어 무음으로 저장합니다. 그래프는 이 플레이어에서 확인하세요. 페이지를 닫기 전에 탭마다 좌표를 저장하세요. 다시 열 때 같은 영상과 좌표 파일을 함께 불러옵니다.</li></ol><button class="primary" onclick="this.parentNode.close()">확인</button></dialog><div hidden id="msg" role="status"></div>
+<dialog id="info"><h2>자동 분석 사용법</h2><p>기기 영상이나 Drive 영상을 열면 자동으로 분석합니다. 여러 명이면 본인 번호만 누르세요. 결과 카드에서 시점을 누르면 그 장면으로 이동합니다. 재생은 스페이스바, 한 프레임 이동은 좌우 화살표, 확대는 Z, 단계 이동은 1~6입니다. 분석 영상 만들기에서 코칭과 그래프를 담은 무음 MP4를 미리 보고 내려받으세요. 분석 저장과 원본 업로드는 별도로 선택하세요.</p><h2>전문가 모드 사용법</h2><ol><li>Google 로그인 후 기기 영상을 열고 원본 영상 업로드를 누르세요. Drive에서 열기가 보이면 이미 보관한 영상도 선택할 수 있습니다. 내 영상 열기에서는 앱으로 업로드한 원본과 분석을 확인합니다. 분석 저장 또는 이 시도 자동 저장을 선택하세요. 내 영상 · 성장 대시보드에서 이전 분석을 다시 열 수 있습니다.</li><li>스파이크 또는 토스 탭을 고른 뒤 기기 영상이나 Google Drive에서 파일을 선택하세요. 시작할 시점에서 ‘선수 선택’을 누르고 선수의 몸통을 찍은 뒤 관절 분석을 실행하세요. 점선은 신뢰도가 낮거나 가려진 관절의 추정값입니다.</li><li>각 탭에서 영상을 엽니다. 한 파일에 여러 장면이 있다면 다른 탭의 ‘같은 영상 불러오기’를 사용하세요. 원래 촬영 속도로 재생되는 영상이 필요합니다.</li><li>시작점과 끝점을 차례로 지정하면 반복 재생을 켤 수 있습니다. 고관절 또는 공 그래프를 누르면 해당 시점으로 이동합니다. 스파이크는 ‘동작 시점 추천’에서 후보를 한 장면씩 보고 적용하세요. 공이 보이지 않을 때는 손목 최고점을 타격 후보로 제시합니다.</li><li>원하는 프레임에서 단계 옆 ＋를 누르세요. 등록한 단계 이름을 누르면 해당 시점으로 이동합니다. 백토스의 릴리스는 공이 손에서 떨어지는 첫 프레임, 도착은 공격수가 공을 치는 순간입니다.</li><li>‘추적점 · 기준 길이 설정’에서 기준점 세 곳을 선택해 화면을 찍습니다. 스파이크는 기준점을 생략해도 픽셀 단위의 높이 변화를 볼 수 있습니다. 기준이 보이지 않으면 거리 계산은 생략하세요.</li><li>공과 관절을 선택해 화면에 표시하세요. 다음 관절로 자동 전환할 수 있습니다. ‘10프레임 추적’은 이전 영상 조각을 찾아 위치를 추정합니다. 빠른 움직임이나 가림이 있으면 한 프레임씩 확인해 수정하세요. 가림은 직접 지정합니다.</li><li>타격을 지정하고 ‘접촉점 찍기’를 누른 뒤 손과 공이 실제로 맞닿은 곳을 누르세요. 공 중심과 접촉점은 별도로 표시합니다. 가려져 있다면 추측해서 찍지 마세요. 타격 이후 연속된 공 중심으로 화면상 비행각과 속도를 추정합니다.</li>
+<li>스파이크의 토스와 공격 리듬에서 세터 릴리스를 표시하고 속도 정점을 눌러 이동하세요. 이전 기록의 2D 기울기를 수평 회전으로 해석하지 마세요. 발 디딤부터 타격까지 선수 관절 분석을 다시 실행하면 깊이 추정값이 추가됩니다.</li><li>스파이크 A와 B를 각각 열어 도약, 타격, 착지를 지정하고 A/B 비교를 누르세요. 분석 리포트에서 PDF를 내려받을 수 있습니다. 로그인하면 Drive에 저장한 분석이 누적되고 로그아웃 중에는 이 브라우저에만 성장 기록을 추가합니다.</li><li>두 토스의 릴리스와 도착이 지정되면 비행 진행률에 맞춰 나란히 봅니다. 화면 녹화는 표시한 궤적과 단계별 연습 포인트를 영상 위에 넣어 무음으로 저장합니다. 그래프와 정지 해설까지 저장하려면 개별 영상의 ‘분석 영상 만들기’를 이용하세요. 페이지를 닫기 전에 탭마다 좌표를 저장하세요. 다시 열 때 같은 영상과 좌표 파일을 함께 불러옵니다.</li></ol><button class="primary" onclick="this.parentNode.close()">확인</button></dialog><div hidden id="msg" role="status"></div>
+<dialog id="filmDialog">
+<h2>분석 영상</h2>
+<p id="filmState" role="status"></p><progress id="filmProgress" max="1"></progress>
+<video id="filmPlayer" playsinline controls hidden></video>
+<div class="tools"><a id="saveFilm" class="btn primary" hidden>MP4 다운로드</a><button id="shareFilm" hidden>공유 · 저장</button><button id="closeFilm">취소</button></div>
+</dialog>
 <script src="./config.js"></script>
 <script src="./app.js"></script>
 <script src="./spike.js"></script>
@@ -227,5 +235,6 @@
 <script src="./cloud.js"></script>
 <script src="./auto-motion.js"></script>
 <script src="./auto.js"></script>
+<script src="./film.js"></script>
 <script src="./guide.js"></script>
 </body></html>

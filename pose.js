@@ -65,7 +65,17 @@ function relativeGraph(){
  }
  const ref=hip(P(s,M(s)[2]))?M(s)[2]:frames[0],zero=hip(P(s,ref)).y;
  const arr=frames.map(f=>({f,t:sec(s,f),h:hip(P(s,f)).h,v:zero-hip(P(s,f)).y}));
- let lo=0,hi=0;for(const q of arr){lo=Math.min(lo,q.v);hi=Math.max(hi,q.v)}
+ const head=[];
+ if(s.data.auto?.proxy){
+  const {take,land}=s.data.auto.proxy;
+  const face=P(s,take)[1]||P(s,ref)[1];
+  if(face)for(let f=Math.max(take-3,0);f<=Math.min(s.n-1,land+3);f++){
+   const p=P(s,f)[1];
+   if(trusted(p))head.push({f,t:sec(s,f),v:face.y-p.y});
+  }
+  if(head.length)$('graphHead').textContent='고관절 · 머리 상대 높이';
+ }
+ let lo=0,hi=0;for(const q of [...arr,...head]){lo=Math.min(lo,q.v);hi=Math.max(hi,q.v)}
  const start=arr[0].t,T=arr[arr.length-1].t-start||1;
  const X=t=>89+870*(t-start)/T,Y=v=>150-123*(v-lo)/(hi-lo||1);
  for(let i=0;i<=3;i++){
@@ -80,10 +90,13 @@ function relativeGraph(){
   if(prev&&prev.f===q.f-1)line(gc,prev,now,blue,4,prev.h||q.h);
   dot(gc,now,3,q.h?yellow:blue);prev={...now,f:q.f,h:q.h}
  }
+ for(const [i,q] of head.entries()){
+  const u=head[i-1];if(u&&q.f===u.f+1)line(gc,{x:X(u.t),y:Y(u.v)},{x:X(q.t),y:Y(q.v)},yellow,4);
+ }
  chartRange(89,959,start,start+T,t=>frame(s,t));
  const x=X(sec(s,s.f));
  if(x>=89&&x<=959)line(gc,{x,y:15},{x,y:160},pink,3);
- $('graphNote').textContent=fmt(sec(s,ref))+'의 고관절 중점을 기준으로 한 픽셀 변화입니다. 실제 점프 높이와 다를 수 있습니다.'
+ $('graphNote').textContent=head.length?'파랑은 고관절, 노랑은 상승 구간의 머리 높이 변화입니다. 각각의 시작 높이를 0으로 둡니다. 빈 구간은 추적하지 못했습니다.':fmt(sec(s,ref))+'의 고관절 중점을 기준으로 한 픽셀 변화입니다. 실제 점프 높이와 다를 수 있습니다.'
 }
 function refreshAI(){
  $('pickPlayer').classList.toggle('on',aiming);C.classList.toggle('aim',aiming);

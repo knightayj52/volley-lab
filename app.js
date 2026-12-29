@@ -181,8 +181,8 @@ $('name').textContent=idx===5?'타격 동기화':cmp()?'비행 구간 동기화'
 $('zoom').textContent=zoom&&!cmp()&&!cameraCenter(s)?'확대 대기 · 추적 없음':'선수 확대 '+(zoom?'ON':'OFF');$('zoom').classList.toggle('on',zoom);
 $('hint').textContent=busy?'추적 중 · 완료 후 자동 추정 위치를 확인하세요.':!cmp()&&s.n?(zoom&&!hip(P(s,s.f))&&!P(s,s.f)[1]&&!P(s,s.f)[8]&&!P(s,s.f)[9]?'이 프레임에 머리나 고관절을 표시하면 확대됩니다.':$('edit').open?'화면에서 '+$('point').selectedOptions[0].textContent+' 위치를 찍으세요.':''):'';
 if(contactMode())$('hint').textContent='손과 공이 맞닿은 곳을 눌러 접촉점을 기록하세요.';
-if(!cmp()){let i=preview>=0?preview:Math.max(0,phaseAt(s));Array.from($('phases').children).forEach((x,j)=>x.classList.toggle('active',j===i));$('coachTitle').textContent=modes()[i][0]+' · 일반 코칭';$('coachText').textContent=modes()[i][2]}if(!window.quickAnalyze?.simple())graph()}
-function refresh(){window.quickAnalyze?.render();window.vault?.change();if(typeof refreshAI==='function')refreshAI();stats();phases();draw();$('fps').value=s.data.fps;$('hand').value=s.data.hand;$('fps').disabled=!!s.pts;$('fpsNote').textContent=s.pts?'영상의 프레임별 표시 시각을 사용합니다.':'고정 프레임 간격으로 추정합니다. 영상 속성에 표시된 FPS를 확인하세요.'}
+if(!cmp()){let i=preview>=0?preview:Math.max(0,phaseAt(s));Array.from($('phases').children).forEach((x,j)=>x.classList.toggle('active',j===i));$('coachTitle').textContent=modes()[i][0]+' · 일반 코칭';$('coachText').textContent=modes()[i][2]}if(!window.quickAnalyze?.simple()||s.data.auto&&!busy)graph()}
+function refresh(){window.quickAnalyze?.render();window.filmUI?.();window.vault?.change();if(typeof refreshAI==='function')refreshAI();stats();phases();draw();$('fps').value=s.data.fps;$('hand').value=s.data.hand;$('fps').disabled=!!s.pts;$('fpsNote').textContent=s.pts?'영상의 프레임별 표시 시각을 사용합니다.':'고정 프레임 간격으로 추정합니다. 영상 속성에 표시된 FPS를 확인하세요.'}
 function place(a,f){a.f=clamp(Math.round(f),0,a.n-1);a.v.currentTime=sec(a,a.f)+.25*((a.f<a.n-1?sec(a,a.f+1):a.v.duration)-sec(a,a.f))}
 function seek(f){if(!ready()||busy)return;preview=-1;if(cmp()){progress=clamp(f/1000,0,1);for(let a of pair())place(a,syncFrame(a,progress))}else place(s,f);draw()}
 function stop(){if(s)delete s.reviewEnd;cancelAnimationFrame(ticket);playing=false;clips.forEach(a=>a.v.pause());$('play').textContent='▶ 재생';if(rec?.state==='recording')rec.stop()}
@@ -198,12 +198,12 @@ function step(n){if(busy)return;stop();if(!ready())return;if(cmp()){let a=pair()
 function tab(i){if(busy)return;stop();contactTarget=null;aiming=false;idx=i;s=cmp()?pair()[0]:clips[i];preview=-1;editHistory=[];Array.from($('tabs').children).forEach((x,j)=>x.classList.toggle('on',(i>=4?2:i)===[2,0,1,3][j]));$('edit').open=false;if(cmp()){progress=0;seek(0)}refresh()}
 Array.from($('tabs').children).forEach((x,i)=>x.onclick=()=>tab([2,0,1,3][i]));
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=play;$('rate').onchange=()=>{if(playing&&cmp()){clock=performance.now();base=progress}s.v.playbackRate=+$('rate').value};$('bar').oninput=e=>{stop();seek(+e.target.value)};$('zoom').onclick=()=>{zoom=!zoom;draw()};$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('stage').parentNode.requestFullscreen?.().catch(()=>say('전체 화면을 지원하지 않는 브라우저입니다.'));$('guide').onclick=()=>$('info').showModal();
-document.addEventListener('keydown',e=>{if(window.quickAnalyze?.simple()&&!(e.key===' '||['ArrowLeft','ArrowRight','z'].includes(e.key))||document.querySelector('dialog[open]')||e.target.matches('select,input[type=number],textarea,[contenteditable]')||busy)return;
+document.addEventListener('keydown',e=>{if(window.quickAnalyze?.simple()&&!( /^[1-6]$/.test(e.key)||e.key===' '||['ArrowLeft','ArrowRight','z'].includes(e.key))||document.querySelector('dialog[open]')||e.target.matches('select,input[type=number],textarea,[contenteditable]')||busy)return;
 if(!e.ctrlKey&&!e.metaKey&&!e.altKey){
  if(e.key==='['||e.key===']')return loopPoint(e.key==='[');
  if(e.key.toLowerCase()==='l')return $('repeat').click();
 }
-if(e.key===' '){e.preventDefault();play()}else if(e.key.startsWith('Arrow')&&['Left','Right'].includes(e.key.slice(5))){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(e.key.toLowerCase()==='z')$(e.metaKey||e.ctrlKey?'undo':'zoom').click();else if(/^[1-6]$/.test(e.key))go(+e.key-1)});
+if(e.key===' '){e.preventDefault();play()}else if(e.key.startsWith('Arrow')&&['Left','Right'].includes(e.key.slice(5))){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(e.key.toLowerCase()==='z')$(e.metaKey||e.ctrlKey?'undo':'zoom').click();else if(/^[1-6]$/.test(e.key)){if(window.quickAnalyze?.simple())document.querySelectorAll('.phaseCoach button')[+e.key-1]?.click();else go(+e.key-1)}});
 async function timings(file,duration){
 let read=async(i,n)=>new DataView(await file.slice(i,i+n).arrayBuffer()),str=(d,i)=>String.fromCharCode(...[0,1,2,3].map(x=>d.getUint8(i+x)));
 for(let pos=0;pos<file.size-8;){let h=await read(pos,16),n=h.getUint32(0),skip=8;if(n===1){n=Number(h.getBigUint64(8));skip=16}if(n<skip)return;if(str(h,4)==='moov'&&n<64000000){let d=await read(pos+skip,n-skip);
