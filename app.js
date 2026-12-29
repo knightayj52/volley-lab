@@ -197,7 +197,7 @@ function cleanOverlay(a,pt,X,W,overview,stage,full){
  }
  ctx.shadowBlur=0;
 }
-function view(a,X,W,film=false,stage=null,wide=false){
+function view(a,X,W,film=false,stage=null,wide=false,source=a.v){
 const hit=a.data.auto?.proxy?.hit??M(a)[4];
 const full=!!(hit!=null&&a.data.auto&&isAttack(a.i)&&!cmp()&&(wide||!film&&window.quickAnalyze?.simple()&&!playing&&a.f===hit));
 const following=hit!=null&&a.f>hit&&P(a,a.f)[0]&&a.data.auto&&isAttack(a.i)&&!cmp()&&(film||window.quickAnalyze?.simple());
@@ -205,7 +205,7 @@ const fit=(full&&(wide||!zoom)||following&&zoom)?flightView(a,hit,W):null;
 let p=P(a,a.f),v=a.v,h=fit||cameraCenter(a),z=fit?fit.z:h?reviewScale(a,W,film):1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
 if(!fit&&h&&zoom&&a.data.auto&&isAttack(a.i)&&!cmp()&&k>C.height)dy=clamp(dy+C.height*.058,C.height-k,0);
 let pt=q=>q&&({x:q.x*scale+dx+X,y:q.y*scale+dy});a.unmap=(x,y)=>({x:(x-X-dx)/scale,y:(y-dy)/scale});
-ctx.save();ctx.beginPath();ctx.rect(X,0,W,C.height);ctx.clip();ctx.drawImage(v,X+dx,dy,w,k);if(a.anchor&&a.anchor.f===a.f&&!P(a,a.f)[1]&&!playing&&showOverlays){const hit=pt(a.anchor);dot(ctx,hit,13,'#42edc8');dot(ctx,hit,6,'#13151c')}
+ctx.save();ctx.beginPath();ctx.rect(X,0,W,C.height);ctx.clip();ctx.drawImage(source,X+dx,dy,w,k);if(a.anchor&&a.anchor.f===a.f&&!P(a,a.f)[1]&&!playing&&showOverlays){const hit=pt(a.anchor);dot(ctx,hit,13,'#42edc8');dot(ctx,hit,6,'#13151c')}
 if(!showOverlays||window.ballCorrection?.active()&&!film){ctx.restore();return}
 if(isAttack(a.i)&&a.data.auto&&(film||window.quickAnalyze?.simple())&&!cmp()&&rec?.state!=='recording'){
  if(!film&&zoom){
@@ -398,14 +398,14 @@ if(!e.ctrlKey&&!e.metaKey&&!e.altKey){
  if(e.key.toLowerCase()==='l')return $('repeat').click();
 }
 if(e.key===' '){e.preventDefault();play()}else if(e.key.startsWith('Arrow')&&['Left','Right'].includes(e.key.slice(5))){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}else if(e.key.toLowerCase()==='z')$(e.metaKey||e.ctrlKey?'undo':'zoom').click();else if(/^[1-6]$/.test(e.key)){if(window.quickAnalyze?.simple())document.querySelectorAll('.phaseCoach button')[+e.key-1]?.click();else go(+e.key-1)}});
-async function timings(file,duration){
+async function timings(file,duration,inspect){
 let read=async(i,n)=>new DataView(await file.slice(i,i+n).arrayBuffer()),str=(d,i)=>String.fromCharCode(...[0,1,2,3].map(x=>d.getUint8(i+x)));
 for(let pos=0;pos<file.size-8;){let h=await read(pos,16),n=h.getUint32(0),skip=8;if(n===1){n=Number(h.getBigUint64(8));skip=16}if(n<skip)return;if(str(h,4)==='moov'&&n<64000000){let d=await read(pos+skip,n-skip);
 function boxes(i,end){let a={};while(i+8<=end){let z=d.getUint32(i);if(z<8||i+z>end)break;(a[str(d,i+4)]??=[]).push([i+8,i+z]);i+=z}return a}
 for(let tr of boxes(0,d.byteLength).trak||[]){let md=boxes(...boxes(...tr).mdia[0]);if(str(d,md.hdlr[0][0]+8)!=='vide')continue;let p=md.mdhd[0][0],rate=d.getUint32(p+(d.getUint8(p)?20:12)),st=boxes(...boxes(...md.minf[0]).stbl[0]);
 function vals(type){let arr=[];if(!st[type])return arr;let [i,e]=st[type][0],signed=type==='ctts'&&d.getUint8(i)===1;
 for(i+=8;i+8<=e;i+=8){let k=d.getUint32(i),v=signed?d.getInt32(i+4):d.getUint32(i+4);if(k+arr.length>1500000)throw Error();while(k--)arr.push(v)}return arr}
-let lens=vals('stts'),off=vals('ctts'),t=0,pts=lens.map((v,i)=>{let x=t+(off[i]||0);t+=v;return x/rate}).sort((x,y)=>x-y),o=pts[0];if(pts.length&&rate>0&&Math.abs(duration-t/rate)<.05)return pts.map(x=>x-o)}
+let lens=vals('stts'),off=vals('ctts'),t=0,times=lens.map((v,i)=>{let x=t+(off[i]||0);t+=v;return x/rate});if(inspect)return inspect({d,st,track:boxes(...tr),boxes,str,times});let pts=times.sort((x,y)=>x-y),o=pts[0];if(pts.length&&rate>0&&Math.abs(duration-t/rate)<.05)return pts.map(x=>x-o)}
 }pos+=n}}
 async function openVideo(file,restore=false){if(!file||busy)return;if(cmp())return say('먼저 개별 영상 탭을 선택하세요.');stop();let old=s,a=blank(idx),v=a.v;a.name=file.name;a.file=file;if(window.vault?.pending(old))return say("저장 대기 중입니다. 완료 후 열거나 자동 저장을 꺼 주세요.");if(old.n&&!confirm('현재 탭의 영상과 표시한 좌표를 교체할까요?'))return;
 let url=URL.createObjectURL(file);busy=true;try{
