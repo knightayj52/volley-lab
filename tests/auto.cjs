@@ -83,6 +83,16 @@ async function suite(engine){
   return [proxy?.hit,proxy?.take<25&&proxy?.land>25,resume(anchor),resume({...anchor,shirt:[255,230,10]}),resume({...anchor,x:240})];
  });
  assert.deepEqual(regression,[25,true,true,false,false]);
+ assert(await p.evaluate(()=>{
+  const rgb=new Uint8ClampedArray(160*120*4),scan=()=>TossScan.antenna([rgb,rgb,rgb],160,120,1);
+  if(scan())return false;
+  for(let y=10;y<50;y++)rgb.set(Math.floor(y/5)%2?[240,240,240]:[220,30,30],(y*160+30)*4);
+  if(scan())return false;
+  for(let x=31;x<=90;x++)rgb.set([240,240,240],(50*160+x)*4);
+  const ref=scan();
+  return ref?.[0].x===30&&ref[0].y===50&&ref[1].y===10&&ref[2].x===80;
+ }));
+
  assert(await p.isHidden('#tabs'));
  assert(await p.evaluate(()=>$('empty').clientWidth<innerWidth));
  if(process.env.SHOTS)await p.screenshot({path:'/tmp/open.png'});

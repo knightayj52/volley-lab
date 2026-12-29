@@ -16,6 +16,9 @@
  window.filmUI=()=>{
   const single=!cmp()&&!!s.n,has=single&&(M(s).some(Number.isInteger)||Object.keys(s.data.points).length>0);
   document.body.classList.toggle('hasTrace',!!has);
+  $('scanToss').disabled=!s.n;
+  $('applyNet').hidden=!s.netCandidate;
+  $('tossStatus').textContent=(s.issue||s.tossNote||'영상을 연 뒤 세터와 공 추적을 누르세요.')+' '+(basis(s)?'기준점 세 곳과 단계별 후보를 확인하세요.':s.netCandidate?'안테나 후보를 찾았습니다. 확인 후 적용하세요.':'거리와 정확도는 안테나와 네트 기준점 세 곳이 필요합니다.');
   $('movieTools').hidden=!has;
   $('openToss').hidden=!quickAnalyze.simple();
   $('tossHelp').hidden=idx!==0&&idx!==1;
@@ -123,6 +126,7 @@
   if(!attack&&o.dir)label('목표 이탈  '+o.dir,32,827,20,accent);
   else if(!attack&&o.ideal&&o.total!==o.n)label('공 추적 '+o.n+' / '+o.total+'프레임 · 정확도 보류',32,827,19,accent);
   else if(row)label(row.basis,32,827,19,accent);
+  else if(a.data.track)label('민트 · 유니폼 경로   /   점선 · 가림 추정',32,827,19,ice);
   else if(review)label('영상 측정 가능 항목   '+review.checks.filter(q=>q.tip).length+' / 6',32,827,19,ice);
   metrics.forEach(([k,v],i)=>{
    const x=24+226*i;rect(x,847,218,94,'#21212e');

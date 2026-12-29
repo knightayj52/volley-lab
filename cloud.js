@@ -27,7 +27,14 @@ function restoreRecord(r){
  const safe={marks:d.marks.slice(),hand:d.hand,fps:d.fps,ref:d.ref.map(p=>p?point(p):null),points:{}};
  if(isAttack(idx)&&d.auto&&typeof d.auto==='object'){
   safe.auto={near:d.auto.near===true};
-  for(const k of ['balls','frames','jumps','filled'])if(Number.isInteger(d.auto[k])&&d.auto[k]>=0&&d.auto[k]<=s.n)safe.auto[k]=d.auto[k];
+  for(const k of ['balls','frames','jumps','filled','recovered'])if(Number.isInteger(d.auto[k])&&d.auto[k]>=0&&d.auto[k]<=s.n)safe.auto[k]=d.auto[k];
+  if(d.track){
+   safe.track={};
+   for(const [f,p] of Object.entries(d.track)){
+    if(!valid(+f)||String(+f)!==f)bad();
+    safe.track[f]=point(p);if(p.rear)safe.track[f].rear=point(p.rear);
+   }
+  }
   if(valid(d.auto.set))safe.auto.set=d.auto.set;
   if(d.auto.proxy){
    const {take,land,peak,hit}=d.auto.proxy;

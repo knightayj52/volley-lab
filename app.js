@@ -33,6 +33,7 @@ function dot(c,p,r,col){if(!p)return;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);
 function text(c,str,x,y,color=white,size=21){c.fillStyle=color;c.font='600 '+size+'px system-ui';c.fillText(str,x,y)}
 function cameraCenter(a){
  const center=f=>{const p=P(a,f),proxy=a.data.auto?.proxy;
+ if(a.data.track?.[f])return a.data.track[f];
  if(proxy&&p[1]&&f>=proxy.take-6&&f<=proxy.land+6)return {x:p[1].x,y:p[1].y+a.v.videoHeight*.056};
  return hip(p)||p[1]||p[8]||p[9]};
  const point=center(a.f);
@@ -68,6 +69,14 @@ if(sp&&a.f===M(a)[4])impactOverlay(a,pt);
 if(rough&&a.f>=rough.take&&a.f<=rough.land&&p[1]){
  const q=pt(p[1]);ctx.strokeStyle=blue;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,21,0,Math.PI*2);ctx.stroke();
  text(ctx,'머리 경로',clamp(q.x+35,X+10,X+W-130),q.y+10,blue,22);
+}
+const kit=a.data.track?.[a.f];
+if(kit){
+ for(let f=Math.max(1,a.f-Math.round(a.data.fps*.42));f<=a.f;f++){
+  const u=a.data.track[f-1],v=a.data.track[f];if(u&&v)line(ctx,pt(u),pt(v),green,3,u.h||v.h);
+ }
+ const q=pt(kit);ctx.strokeStyle=green;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,12,0,Math.PI*2);ctx.stroke();
+ if(kit.rear){const v=pt(kit.rear);dot(ctx,v,7,pink);text(ctx,'팔 후보',clamp(v.x+16,X+8,X+W-100),v.y-10,pink,19)}
 }
 if(rough&&a.f===rough.hit&&p[0]){
  const q=pt(p[0]);ctx.strokeStyle=yellow;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,23,0,Math.PI*2);ctx.stroke();
@@ -142,6 +151,21 @@ gc.clearRect(0,0,1000,200);
 for(let a of sets){let o=flight(a),b=o.b,g=a.data.ref[3],l=sp?(M(a)[0]??M(a)[2]):o.l,r=sp?M(a)[5]:o.r;if(!b||!(r>l)||r-l>18000||sp&&(!g||M(a)[2]==null)||!sp&&!o.ideal)continue;
 let curve=[],ideal=[];for(let f=l;f<=r;f++){let x=cmp()?(sec(a,f)-sec(a,l))/o.T*100:sec(a,f)-sec(a,o.l),p=sp?hip(P(a,f)):P(a,f)[0],q=p&&{x,y:b.real(p).y-(sp?b.real(g).y:0),f,h:sp?p.h:!trusted(p)};if(q){curve.push(q);all.push(q)}if(!sp){let v={x,y:o.ideal(f).y,f};ideal.push(v);all.push(v)}}series.push([ideal,cmp()&&a.i?pink:'#e2e3f3',true],[curve,cmp()&&a.i?yellow:blue,false])}
 $('graphNote').textContent=sp?'양쪽 고관절 중점과 지정한 바닥의 높이 차 · 점선은 추정 구간':cmp()?'하늘색 A · 황색 B · 각 점선은 해당 기준 궤적':'하늘색 공 중심 · 흰 점선 기준 궤적 · 네트 상단이 0 m';
+if(!sp&&!cmp()&&!all.length){
+ const l=M(s)[2],r=M(s)[4],origin=l!=null&&P(s,l)[0];
+ if(origin&&r>l&&r-l<=18000){
+  for(let f=l;f<=r;f++){
+   const p=P(s,f)[0];
+   if(p)all.push({x:sec(s,f)-sec(s,l),y:origin.y-p.y,f,h:!trusted(p)});
+  }
+  if(all.length>=2){
+   series.push([all,blue,false]);
+   $('graphHead').textContent='공 높이 변화 · px';
+   $('graphUnit').textContent='릴리스 기준 시간 (초) · 화면 높이 차 (px)';
+   $('graphNote').textContent='릴리스 높이 0 px · 점선은 추정 · 거리와 정확도는 기준점 확인 후 표시';
+  }else all=[];
+ }
+}
 if(!all.length){text(gc,sp?'도약·착지, 기준점과 양쪽 고관절을 지정하세요.':'릴리스와 공 도착 시점, 기준점과 공 중심을 지정하세요.',42,108,'#9fa3b4',22);return}
 let lo=Math.min(...all.map(q=>q.x)),hi=Math.max(...all.map(q=>q.x)),bot=Math.min(...all.map(q=>q.y))-.05,top=Math.max(...all.map(q=>q.y))+.05,xy=q=>({x:84+875*(q.x-lo)/(hi-lo||1),y:155-133*(q.y-bot)/(top-bot)});
 for(let j=0;j<=3;j++){let y=155-j*133/3;line(gc,{x:82,y},{x:960,y},'#393a43',1);text(gc,(bot+(top-bot)*j/3).toFixed(2),6,y+7,'#b9bbc6',19);text(gc,(lo+(hi-lo)*j/3).toFixed(cmp()?0:2),64+875*j/3,191,'#b9bbc6',19)}

@@ -224,6 +224,7 @@ function attackReview(a){
 
  if(hit!=null)notes[5].push('타격 후보에서 '+duration(hit,land)+' 뒤입니다.');
  const checks=personalReview(a,frames,peak);
+ if(checks[3].moment!=null){frames[3]=checks[3].moment;reason[3]='뒤쪽 팔 이동 기준 · 팔꿈치 위치 미확인'}
  const rows=spike.map(([name],i)=>{
   const f=frames[i],range=i===3&&f==null&&hit!=null&&hit>take;
   const label=f!=null?time(f).toFixed(2)+'초':range?time(take).toFixed(2)+'–'+time(hit).toFixed(2)+'초':'미확인';
@@ -281,7 +282,7 @@ function personalReview(a,frames,peak){
  const supported=meta.near||proxy?.hit!=null;
  if(top!=null&&hit!=null&&top<hit&&supported){
   const ref=release!=null&&release<top?release:top;
-  const when=f=>Math.abs(ms(f,ref))+'ms '+(f<ref?'전':'후');
+  const when=f=>f===ref?'같은 프레임':Math.abs(ms(f,ref))+'ms '+(f<ref?'전':'후');
   const timing=(ref===top?'공 정점':'세터 릴리스')+' 기준 '+(stride!=null?'도움닫기 '+when(stride)+', ':'')+(proxy?'상승 ':'도약 ')+when(take)+'.';
   set(1,lag==null||proxy?'시차 참고':late?'빠른 진입 가능성':early?'늦은 진입 가능성':'정점 부근',timing,
     proxy||lag==null?'발이 떨어진 시각과 출발의 적절성은 확정할 수 없습니다. 비슷한 높이의 토스에서 이 간격을 비교하세요.':
@@ -333,6 +334,47 @@ function personalReview(a,frames,peak){
    set(5,lean?'한쪽 치우침 확인':'중앙 부근','착지 직후 골반 중심이 양발 중점에서 화면 '+side+'으로 발 간격의 '+Math.round(Math.abs(offset)*100)+'% 벗어났습니다. 실제 체중 분배는 알 수 없습니다.',
     lean?'화면 '+side+'으로 골반이 치우칩니다. 양발 사이에 골반을 두고 착지한 자세를 한 박자 유지해 보세요.':'골반 중심이 두 발 사이에 머뭅니다. 착지 후 같은 위치에서 다음 동작을 시작할 수 있는지 확인하세요.');
   }
+ }
+ // Report kit motion as a separate observable, never as foot pressure or a joint angle.
+ const track=a.data.track;
+ if(proxy&&track){
+  const band=(l,r)=>range(l,r,(_,f)=>track[f]&&!track[f].h?{...track[f],f}:null);
+  const rise=band(take,peak),base=rise[0],high=rise.at(-1);
+  if(rise.length>=4&&base.f<=take+1&&high.f>=peak-1&&base.y-high.y>5){
+   const dx=high.x-base.x,dy=base.y-high.y,ratio=Math.abs(dx)/dy;
+   set(2,'허리 부근 이동 추정','상승 중 유니폼이 화면 '+(dx<0?'왼쪽':'오른쪽')+'으로 '+Math.round(Math.abs(dx))+'px, 위로 '+Math.round(dy)+'px 이동했습니다.',
+    ratio>1.25?'가로 이동이 더 큽니다. 동일한 토스에서 마지막 발을 더 빨리 모아 타점이 네트 쪽으로 밀리는지 비교하세요.':'이 구간에서는 가로 이동이 상승량보다 크게 두드러지지 않습니다. 같은 위치에서 도약을 반복해 보세요.');
+  }
+  const arm=band(take,hit==null?peak:hit-1).filter(q=>q.rear&&P(a,q.f)[2]&&P(a,q.f)[3]);
+  if(arm.length>=3&&hit!=null){
+   const shifts=arm.map(q=>{const p=P(a,q.f);return {f:q.f,v:(p[2].y+p[3].y)/2-q.rear.y}});
+   const last=shifts.at(-1),first=shifts[0];
+   if(last.f-first.f>=2&&last.f-first.f<=shifts.length+2){
+    const up=Math.round(last.v-first.v);
+    set(3,'팔 움직임 추정','타격 '+ms(hit,last.f)+'ms 전까지 어깨선 대비 뒤쪽 팔 후보가 '+Math.abs(up)+'px '+(up>=0?'올라갔습니다.':'내려갔습니다.'),
+    '팔꿈치 각도는 가려져 확인하기 어렵습니다. 이 구간에서 뒤쪽 팔이 올라온 뒤 손이 공을 향하는지 천천히 비교하세요.');
+    out[3].moment=last.f;
+   }
+  }
+  const after=band(land,frame(a,t(land)+.3));
+  if(after.length>=5&&ms(after.at(-1).f,after[0].f)>=150){
+   const dx=med(after.slice(-2).map(q=>q.x))-med(after.slice(0,2).map(q=>q.x));
+   set(5,'하강 후 이동 추정','하강 종료 후 '+ms(after.at(-1).f,after[0].f)+'ms 동안 허리 부근이 화면 '+(dx<0?'왼쪽':'오른쪽')+'으로 약 '+Math.round(Math.abs(dx))+'px 이동했습니다.',
+    '양발 하중은 알 수 없습니다. 이동이 착지 직후의 쏠림인지 다음 동작을 위한 첫걸음인지 확인하세요.');
+  }
+ }
+ const lower=range(plant==null?null:Math.max(0,plant-3),plant,(p,f)=>{
+  const angles=[8,9].map(j=>[p[j],p[j+2],p[j+4]]).filter(v=>v.every(trusted)).map(v=>parseInt(angle(...v))).filter(Number.isFinite);
+  if(angles.length===2&&Math.abs(angles[0]-angles[1])<32)return med(angles);
+ });
+ if(lower.length>=3)out[1].detail+=' 디딤 부근 무릎 내각 약 '+med(lower)+'°.';
+ const axisRows=range(plant,take,p=>{
+  const h=Lab.axis(p,8,true),b=Lab.axis(p,2,true);
+  if(h==null||b==null)return;
+  const d=Math.abs((b-h+540)%360-180);if(d<=90)return d;
+ });
+ if(axisRows.length>=4&&axisRows.length>=.75*(take-plant+1)&&Math.max(...axisRows)-Math.min(...axisRows)<40){
+  out[2].detail+=' 어깨·골반 방향 차이 중앙값 '+Math.round(med(axisRows))+'° (모델 깊이 추정).';
  }
  return out;
 }
