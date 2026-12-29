@@ -44,7 +44,7 @@ footer{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
 <body>
 <main>
 <div class="row" style="justify-content:space-between">
- <div><h1>VOLLEY LAB <span style="color:var(--pink)">NEXT</span></h1><small>스파이크 분석 시험판 v0.1 · 단일 카메라 추정</small></div>
+ <div><h1>VOLLEY LAB <span style="color:var(--pink)">NEXT</span></h1><small>스파이크 분석 시험판 v0.2 · 단일 카메라 추정</small></div>
  <button id="btnSettings">AI 설정</button>
 </div>
 
@@ -181,6 +181,7 @@ addEventListener('resize',drawMark);
 
 /* ---------- 자세 모델 ---------- */
 let enginePromise;
+let clock=0; // 따라가기용 시각. 다시 분석해도 계속 커져야 한다(되돌아가면 모델이 오류를 낸다).
 function getEngine(){
  return enginePromise??=(async()=>{
   const {FilesetResolver,PoseLandmarker}=await import(CFG.visionBase+'/vision_bundle.mjs');
@@ -282,7 +283,7 @@ async function analyze(){
   if(!seed)throw Error('noplayer');
   const T0=seed.T,side=T0*10,size=CFG.detSize;
   const frames=[];
-  const total=Math.round(CFG.pre/CFG.step)+Math.round(CFG.post/CFG.step)+1;let count=0,clock=0;
+  const total=Math.round(CFG.pre/CFG.step)+Math.round(CFG.post/CFG.step)+1;let count=0;
   const boxOf=pts=>{const xs=pts.map(q=>q.x),ys=pts.map(q=>q.y);return {l:Math.min(...xs),r:Math.max(...xs),t:Math.min(...ys),b:Math.max(...ys)}};
   // 확대 화면에서 선수 주변(box+여유)만 남기고 나머지를 가린다. 옆 사람으로 옮겨 타는 것을 막는다.
   function look(cx,cy,box,margin){
@@ -357,7 +358,7 @@ async function analyze(){
   console.error(e);
   $('issue').textContent=e.message==='noplayer'?'탭한 자리에서 선수를 찾지 못했어요. 몸통 가운데를 다시 눌러 주세요.':
    e.message==='seek'||e.message==='blank'?'영상 화면을 읽지 못했어요. 화면을 켜 둔 채로 다시 시도해 주세요.':
-   '분석 모델을 열지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요. ('+(e.message||e)+')';
+   !S.model&&!enginePromise?'분석 모델을 열지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.':'분석 중 오류가 났어요. 화면을 새로 고친 뒤 다시 시도해 주세요. ('+String(e.message||e).slice(0,160)+')';
  }finally{S.busy=false;$('go').disabled=!S.tap;$('prog').hidden=true}
 }
 $('go').onclick=analyze;
