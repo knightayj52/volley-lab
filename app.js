@@ -167,7 +167,7 @@ function go(i){if(busy||cmp()||!modes()[i])return;stop();if(M(s)[i]!=null)seek(M
 function mark(i){if(!s.n||busy)return say('영상을 먼저 열어 주세요.');stop();let m=M(s);if(m.some((f,j)=>f!=null&&((j<i&&f>s.f)||(j>i&&f<s.f))))return say('앞뒤 단계와 시간 순서를 확인하세요.');checkpoint();if(isAttack(idx)&&i===4&&m[i]!==s.f){delete s.data.spin;delete s.data.contact;}m[i]=s.f;preview=-1;refresh()}
 function ready(){return idx===5?pair().every(a=>a.n&&span(a,2,4)&&span(a,4,5)):cmp()?clips.slice(0,2).every(a=>a.n&&span(a,2,4)):!!s.n}
 let aiming=false,showOverlays=true;
-function draw(){let ok=ready();studioCursor();drawBallStatus();
+function draw(){let ok=ready();window.quickAnalyze?.cue();studioCursor();drawBallStatus();
 $('emptyActions').hidden=cmp();
 $('analyze').hidden=$('records').hidden=!ok||cmp();
 $('stage').classList.toggle('portrait',!!ok&&!cmp()&&s.v.videoHeight>s.v.videoWidth);
@@ -190,9 +190,9 @@ function loopReached(a){
  const range=a.loop;
  return range?.enabled && (a.v.ended || (range.end+1<a.n&&a.v.currentTime>=sec(a,range.end+1)));
 }
-function tick(){if(!playing)return;if(cmp()){let p=base+(performance.now()-clock)/1000*+$('rate').value/Math.max(...pair().map(a=>span(a,2,idx===5?5:4)));if(p>=1){seek(1000);stop();return}if(pair().every(a=>!a.v.seeking))seek(p*1000)}else{if(loopReached(s)){place(s,s.loop.start);if(s.v.paused)s.v.play().catch(()=>stop())}
+function tick(){if(!playing)return;if(cmp()){let p=base+(performance.now()-clock)/1000*+$('rate').value/Math.max(...pair().map(a=>span(a,2,idx===5?5:4)));if(p>=1){seek(1000);stop();return}if(pair().every(a=>!a.v.seeking))seek(p*1000)}else{if(s.reviewEnd==null&&loopReached(s)){place(s,s.loop.start);if(s.v.paused)s.v.play().catch(()=>stop())}
  s.f=frame(s,s.v.currentTime);draw();if(s.reviewEnd!=null&&s.f>=s.reviewEnd){stop();return}if(s.v.ended){stop();return}}ticket=requestAnimationFrame(tick)}
-function play(){if(playing)return stop();if(!ready()||busy)return;preview=-1;playing=true;$('play').textContent='Ⅱ 정지';if(cmp()){clock=performance.now();base=progress>=1?0:progress}else{if(s.loop?.enabled&&(s.f<s.loop.start||s.f>=s.loop.end))place(s,s.loop.start);
+function play(){if(playing)return stop();if(!ready()||busy)return;preview=-1;playing=true;$('play').textContent='Ⅱ 정지';if(cmp()){clock=performance.now();base=progress>=1?0:progress}else{if(s.reviewEnd==null&&s.loop?.enabled&&(s.f<s.loop.start||s.f>=s.loop.end))place(s,s.loop.start);
 else if(s.f>=s.n-1)s.v.currentTime=0;s.v.playbackRate=+$('rate').value;s.v.play().catch(()=>stop())}tick()}
 function step(n){if(busy)return;stop();if(!ready())return;if(cmp()){let a=pair()[0],f=clamp(a.f+n,M(a)[2],M(a)[idx===5?5:4]);seek(syncPosition(a,f)*1000)}else seek(s.f+n)}
 function tab(i){if(busy)return;stop();contactTarget=null;aiming=false;idx=i;s=cmp()?pair()[0]:clips[i];preview=-1;editHistory=[];Array.from($('tabs').children).forEach((x,j)=>x.classList.toggle('on',(i>=4?2:i)===[2,0,1,3][j]));$('edit').open=false;if(cmp()){progress=0;seek(0)}refresh()}

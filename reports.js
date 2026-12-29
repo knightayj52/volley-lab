@@ -19,6 +19,11 @@ function singleReport(a){
   const [title,unit]=logFields[k];add(title,values[k]+' '+unit);
  };
  if(attack){
+  const review=attackReview(a);
+  if(review){
+   for(const [label,value] of review.intervals)if(!['체공시간','도약 → 타격 후보','타격 후보 → 착지'].includes(label))add(label,value);
+   for(const q of review.rows)tips.push([q.name,q.label,'·',q.basis+'.',q.detail,q.tip].filter(Boolean).join(' '));
+  }
   if(a.data.auto?.proxy){
    const {take,land,peak,hit}=a.data.auto.proxy;
    add('머리 움직임 기준 상승 · 하강',fmt(sec(a,take))+' ~ '+fmt(sec(a,land)));

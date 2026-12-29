@@ -237,3 +237,10 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 #stage #screen{position:relative;background:#08090c}
 
 .simple.waitingVideo #sub{display:block;white-space:normal;width:92%;text-align:center;line-height:1.6}
+#autoBody .phaseCoach{border-top:1px solid #ffffff20;padding:14px 0}
+#autoBody .phaseCoach small{margin:6px 0 3px}
+#autoBody .phaseCoach p{margin:0}
+#autoBody .phaseCoach button{font-weight:700;background:#431f31;max-width:100%;white-space:normal}
+#autoBody .phaseCoach button:disabled{opacity:.8;background:#30303b}
+#liveCoach{padding:12px 16px;background:#281a25;font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+#liveCoach b{display:block;color:#ffafc6;font-size:13px;margin-bottom:4px}

@@ -105,6 +105,24 @@ async function suite(engine){
  let result=await snap();console.log(engine.name(),result);
  assert(result.meta?.near&&result.meta.balls>=30&&result.marks[4]>=19&&result.marks[4]<=23&&result.apex!=null);
  assert(await p.isVisible('#autoReport'));
+ assert.equal(await p.locator('.phaseCoach').count(),6);
+ await p.locator('.phaseCoach button').nth(4).click();
+ assert.equal(await p.evaluate(()=>s.f),result.marks[4]);
+ assert.match(await p.innerText('#liveCoach'),/타격/);
+ await p.click('#autoBody button.primary');
+ await p.waitForFunction(()=>playing&&s.f>0);
+ assert.equal(await p.evaluate(()=>s.v.playbackRate),.25);
+ await p.evaluate(()=>stop());
+ await p.locator('.phaseCoach button').nth(4).click();
+ assert(await p.evaluate(()=>{
+  const review=attackReview(s),report=singleReport(s);
+  if(!review.rows.every(q=>report.tips.some(x=>x.includes(q.name+' '+q.label))))return false;
+  const a={...s,data:{...s.data,marks:[],auto:{proxy:{take:11,land:31,peak:21,hit:22}},points:{}}};
+  const partial=attackReview(a);
+  return partial.rows[0].f==null&&partial.rows[3].basis.includes('미확인')&&partial.rows[4].f===22&&
+   partial.intervals.length===3&&singleReport(a).values.airtime==null&&a.data.marks.length===0;
+ }));
+
  await p.click('#next');
  await p.waitForFunction(()=>!s.v.seeking);
  assert(await p.evaluate(()=>{
