@@ -25,10 +25,12 @@ window.quickAnalyze=(()=>{
   if(shown===row)return;
   shown=row;box.hidden=!row;
   Array.from($('jumpStrip').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(!!row&&info.rows[i]===row)));
-  if(row){const [title,fact,tip]=courtCue(s,info,info.rows.indexOf(row));box.replaceChildren(tag('b',row.name+' · '+row.label+'　'+title),tag('div',fact+' '+tip))}
+  if(row){const [title,fact,tip]=courtCue(s,info,info.rows.indexOf(row));box.replaceChildren(tag('b',row.name+' · '+row.label+'　'+title),tag('div',fact),tag('p',tip))}
  }
  function render(){
-  current=selected=null;
+  current=selected=shown=null;
+  const panel=$('takeaway');panel.replaceChildren();panel.hidden=true;
+  $('liveCoach').hidden=true;
   const strip=$('jumpStrip');strip.replaceChildren();strip.hidden=true;
   if(!simple)return;
   document.body.classList.toggle('waitingVideo',!s.n);
@@ -66,7 +68,7 @@ window.quickAnalyze=(()=>{
   if(review?.joints?.turn)more('도움닫기 후반 → 발 디딤 · 회전 변화량 '+review.joints.turn+' (단일 영상의 깊이 추정).');
   if(review?.joints?.knee)stat('디딤 무릎 · '+review.joints.kneeNote,review.joints.knee);
   if(review?.joints?.elbow)stat(review.joints.fit?'팔꿈치 · 윤곽 추정':'타격 팔꿈치 · 2D',review.joints.elbow);
-  else stat('팔꿈치 각도',m.elbow);
+  else if(!review)stat('팔꿈치 각도',m.elbow);
   if(review?.joints?.kneeNote?.includes('가림'))more('다리가 겹칠 때 몇 픽셀의 차이로 무릎 내각이 크게 달라집니다. 양쪽 수치로 좌우 불균형을 판단하지 마세요.','small');
   stat('골반 상승폭',m.rise);
   if(c.depth&&c.max!=null)stat('어깨 · 골반 각도 차이',c.max+'°');
@@ -91,6 +93,23 @@ window.quickAnalyze=(()=>{
   }
   if(review){
    strip.hidden=false;
+   const {keep,positive,focus,cue}=lesson(a,review);
+   panel.hidden=false;
+   panel.append(tag('small','MY SPIKE   /   오늘의 분석'));
+   if(positive&&keep!==focus)panel.append(tag('div','유지할 점  ·  '+positive[0],'positive'));
+   panel.append(tag('h2',cue[0]),tag('p',cue[2]));
+   const tools=tag('div','','tools'),playCut=tag('button','▶ '+review.rows[focus].name+' 다시 보기','primary'),save=tag('button','해설 영상 만들기');
+   playCut.onclick=()=>{
+    if(busy||s!==a)return;
+    stop();zoom=true;$('rate').value='.25';
+    const f=review.rows[focus].f;
+    seek(frame(a,Math.max(0,sec(a,f)-.48)));a.reviewEnd=frame(a,sec(a,f)+.4);play();
+    $('stage').scrollIntoView({block:'start'});
+   };
+   save.onclick=()=>$('makeFilm').click();
+   tools.append(playCut,save);panel.append(tools);
+   panel.append(tag('small',alt?'단일 카메라 추정 · 발이 가려져 머리 높이를 기준으로 삼았어요.':'단일 카메라 추정치 · 점선은 가려진 관절입니다.'));
+   if(!alt&&!meta.near&&hit!=null)line('공 접촉 미확인 · 손목 최고점 기준입니다.','small');
    line('내 동작 분석 · '+review.checks.filter(c=>c.tip).length+' / 6개 관찰'+(a.data.auto?.proxy?' · 대체 지표 포함':''),'h3');
    line('단계를 누르면 장면이 멈춥니다. 점선은 가림 추정입니다.','small');
    for(const [i,row] of review.rows.entries()){
@@ -361,7 +380,7 @@ window.quickAnalyze=(()=>{
    $('peopleFrame').onclick=null;$('peopleFrame').width=1;$('playerChoices').replaceChildren();
    $('scanFrame').width=1;$('scanFrame').hidden=true;
    dialog.close();refresh();
-   if(innerWidth<901)$('stage').scrollIntoView({block:'start'});
+   if(innerWidth<901)(!$('takeaway').hidden?$('takeaway'):a.issue&&simple?$('autoCard'):$('stage')).scrollIntoView({block:'start'});
   }
  }
  $('expertMode').onclick=$('autoExpert').onclick=()=>mode(false);

@@ -69,7 +69,7 @@ function reviewScale(a,W,film){
  const unit=heights.sort((l,r)=>l-r)[heights.length>>1];
  return clamp(C.height/(4.32*unit*base),1,5);
 }
-function cleanOverlay(a,pt,X,W,overview){
+function cleanOverlay(a,pt,X,W,overview,stage){
  const f=a.f,p=P(a,f),k=a.data.hand,alt=a.data.auto.proxy;
  const hit=alt?.hit??M(a)[4],take=alt?.take??M(a)[2],land=alt?.land??M(a)[5];
  const lead=Math.round(.45*a.data.fps);
@@ -94,36 +94,54 @@ function cleanOverlay(a,pt,X,W,overview){
    line(ctx,{x:x+59,y:y+40},{x:u.x,y:u.y-14},pink,2);
   }
  }else{
-  trace(hip,'#65e1d2',Math.max(0,f-lead),3);
-  trace(t=>t[k],pink,Math.max(0,f-Math.ceil(.15*a.data.fps)),2);
+  const arm=stage===3||stage===4,leg=[0,1,2,5].includes(stage);
+  const visible=i=>arm?i<=3||i===k||i===k-2:leg?i<=3||i>=8:true;
+  if(!arm)trace(hip,'#65e1d2',Math.max(0,f-lead),3);
+  if(!leg)trace(t=>t[k],pink,Math.max(0,f-Math.ceil(.15*a.data.fps)),2);
   for(const [i,j] of edges){
+   if(!visible(i)||!visible(j))continue;
    const u=p[i],v=p[j];if(!u||!v)continue;
    const color=(j===k||j===k-2)?pink:'#f4f5ff';
    line(ctx,pt(u),pt(v),color,3,u.h||v.h);
   }
-  for(let i=1;i<=13;i++)if(p[i]){
+  for(let i=1;i<=13;i++)if(visible(i)&&p[i]){
    const u=pt(p[i]);dot(ctx,u,i===1?9:6,'#141726');dot(ctx,u,i===1?6:4,i===k||i===k-2?pink:i===8||i===9?green:white);
   }
+  // Show the measured displacement in the current crop, even when it pans.
+  if(stage===2&&alt&&a.data.track){
+   const start=a.data.track[alt.take],end=a.data.track[alt.peak];
+   if(start&&end&&!start.h&&!end.h&&start.y-end.y>5){
+    const u=pt(start),v=pt(end),theta=Math.atan2(v.y-u.y,v.x-u.x);
+    const col='#64f4de';
+    line(ctx,u,{x:u.x,y:v.y},white,3,true);
+    line(ctx,u,v,col,6);dot(ctx,u,8,col);
+    for(const d of [-.55,.55])line(ctx,v,{x:v.x-21*Math.cos(theta+d),y:v.y-21*Math.sin(theta+d)},col,6);
+   }
+  }
   const rear=a.data.track?.[f]?.rear;
-  if(rear&&f<hit&&f>=take&&!p[k]?.fit){
+  if(!leg&&rear&&f<hit&&f>=take&&!p[k]?.fit){
    if(!p[k]&&p[k-4])line(ctx,pt(p[k-4]),pt(rear),pink,3,true);
    dot(ctx,pt(rear),7,pink);
   }
  }
- if(hit==null||f<=hit+Math.round(.18*a.data.fps))trace(t=>t[0],yellow,Math.max(0,f-Math.round(.24*a.data.fps)),3);
+ if(!overview&&(stage==null||stage===3||stage===4)&&(hit==null||f<=hit+Math.round(.18*a.data.fps)))trace(t=>t[0],yellow,Math.max(0,f-Math.round(.24*a.data.fps)),3);
  if(p[0]&&(hit==null||f<=hit+Math.round(.18*a.data.fps))){
   const q=pt(p[0]);ctx.strokeStyle=yellow;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,overview?12:20,0,Math.PI*2);ctx.stroke();
   if(f===hit&&!overview)tag(p[0],'타격 추정',yellow);
  }
  ctx.shadowBlur=0;
 }
-function view(a,X,W,film=false){let p=P(a,a.f),v=a.v,h=cameraCenter(a),z=h?reviewScale(a,W,film):1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
+function view(a,X,W,film=false,stage=null){let p=P(a,a.f),v=a.v,h=cameraCenter(a),z=h?reviewScale(a,W,film):1,scale=Math.min(W/v.videoWidth,C.height/v.videoHeight)*z,w=v.videoWidth*scale,k=v.videoHeight*scale,dx=w<=W?(W-w)/2:clamp(W/2-(h?.x??v.videoWidth/2)*scale,W-w,0),dy=k<=C.height?(C.height-k)/2:clamp(C.height/2-(h?.y??v.videoHeight/2)*scale,C.height-k,0);
 if(h&&zoom&&a.data.auto&&isAttack(a.i)&&!cmp()&&k>C.height)dy=clamp(dy+C.height*.058,C.height-k,0);
 let pt=q=>q&&({x:q.x*scale+dx+X,y:q.y*scale+dy});a.unmap=(x,y)=>({x:(x-X-dx)/scale,y:(y-dy)/scale});
 ctx.save();ctx.beginPath();ctx.rect(X,0,W,C.height);ctx.clip();ctx.drawImage(v,X+dx,dy,w,k);if(a.anchor&&a.anchor.f===a.f&&!P(a,a.f)[1]&&!playing&&showOverlays){const hit=pt(a.anchor);dot(ctx,hit,13,'#42edc8');dot(ctx,hit,6,'#13151c')}
 if(!showOverlays){ctx.restore();return}
 if(isAttack(a.i)&&a.data.auto&&(film||window.quickAnalyze?.simple())&&!cmp()&&rec?.state!=='recording'){
- cleanOverlay(a,pt,X,W,film&&!zoom);
+ if(!film&&zoom){
+  const frames=window.quickAnalyze?.frames(a);
+  if(frames)stage=frames.findLastIndex(f=>f!=null&&f<=a.f);
+ }
+ cleanOverlay(a,pt,X,W,film&&!zoom,stage);
  ctx.restore();return;
 }
 let o=isAttack(a.i)?{}:flight(a),b=o.b;
@@ -323,7 +341,7 @@ let url=URL.createObjectURL(file);busy=true;try{
 // WebKit can report seeked yet return empty canvas pixels for detached video.
 v.className='decodeSource';v.setAttribute('aria-hidden','true');
 await new Promise((ok,no)=>{const t=setTimeout(no,20000);v.onloadeddata=()=>{clearTimeout(t);ok()};v.onerror=()=>{clearTimeout(t);no()};v.src=url;v.load()});if(!isFinite(v.duration)||v.duration<=0)throw Error();a.pts=await timings(file,v.duration).catch(()=>null);if(a.pts)a.data.fps=+(a.pts.length/v.duration).toFixed(3);a.n=a.pts?.length||Math.round(v.duration*30);v.onseeked=()=>{if(s===a||cmp())draw()};if(old.file){old.v.remove();URL.revokeObjectURL(old.v.src)};document.getElementById('stage').prepend(v);s=clips[idx]=a;editHistory=[];preview=-1;aiming=false;$('edit').open=false;showOverlays=true;zoom=false;if(!restore&&window.quickAnalyze)setTimeout(()=>window.quickAnalyze.open(a),0);return a}catch{v.remove();URL.revokeObjectURL(url);say('영상을 재생할 수 없습니다. H.264 MP4 파일을 확인하세요.')}finally{busy=false;refresh()}}
-$('file').onchange=e=>{openVideo(e.target.files[0]);e.target.value=''};$('stage').ondragover=e=>e.preventDefault();$('stage').ondrop=e=>{e.preventDefault();openVideo(e.dataTransfer.files[0])};$('reuse').onclick=()=>{let a=(isAttack(idx)&&clips[idx===2?4:2].file?clips[idx===2?4:2]:clips.find(a=>a!==s&&a.file));if(a)openVideo(a.file);else say('다른 탭에 영상을 먼저 열어 주세요.')};
+$('file').onchange=e=>{openVideo(e.target.files[0]);e.target.value=''};$('stage').ondragover=e=>e.preventDefault();$('stage').ondrop=e=>{e.preventDefault();openVideo(e.dataTransfer.files[0])};$('welcome').ondrop=$('stage').ondrop;$('welcome').ondragover=$('stage').ondragover;$('reuse').onclick=()=>{let a=(isAttack(idx)&&clips[idx===2?4:2].file?clips[idx===2?4:2]:clips.find(a=>a!==s&&a.file));if(a)openVideo(a.file);else say('다른 탭에 영상을 먼저 열어 주세요.')};
 $('fps').onchange=()=>{if(busy||!s.n||s.pts)return;let fps=+$('fps').value;if(fps<1||fps>240)return refresh();if((M(s).length||s.data.release!=null||s.data.apex!=null||Object.keys(s.data.points).length)&&!confirm('FPS를 변경하면 시점과 추적점이 초기화됩니다. 계속할까요?'))return refresh();s.loop=null;for(const k of ["spin","contact","steps","hands","radius","release","apex"])delete s.data[k];s.anchor=null;s.data.confirmed=false;s.data.fps=fps;s.data.marks=[];s.data.points={};editHistory=[];s.n=Math.round(s.v.duration*fps);s.f=frame(s,s.v.currentTime);refresh()};
 $('hand').onchange=()=>{if(busy)return;checkpoint();delete s.data.hands;s.data.hand=+$('hand').value;refresh()};
 [...joints,...refs.map((x,i)=>(i+1)+' · '+x)].forEach((x,i)=>$('point').add(new Option(x,i)));
