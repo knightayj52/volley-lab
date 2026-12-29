@@ -7,7 +7,7 @@
 
 <main>
 <header>
- <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v0.45</small></div>
+ <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v0.46</small></div>
  <div class="actions"><button id="guide">▶ 사용법</button><button id="settings" aria-label="Google 연결 설정">연결 설정</button>
  <button id="login"><span class="googleMark">G</span> Google 로그인</button></div>
 </header>
@@ -16,7 +16,11 @@
 <div id="driveStatus" class="row" hidden><span id="account"></span><span class="sp"></span><button id="logout">로그아웃</button></div>
 <div class="autoMode" role="group" aria-label="분석 모드">
 <button id="simpleMode" aria-pressed="true">자동 분석</button><button id="openToss">토스 분석</button><button id="expertMode" aria-pressed="false">전문가 모드</button></div>
-<div id="tossHelp" class="box" hidden><div class="tools"><b>토스 자동 분석</b><button class="primary" id="scanToss">세터와 공 추적</button><button id="applyNet" hidden>기준점 후보 적용</button></div><p class="note" id="tossStatus"></p><div id="tossTips"></div></div>
+<details id="pairLab" class="box"><summary>두 영상 비교 · 비포/애프터 또는 두 카메라</summary>
+<div class="tools"><select id="pairType" aria-label="비교 방식"><option value="change">비포 / 애프터</option><option value="views">두 카메라 · 같은 동작</option></select>
+<button id="beforeClip">A · 이전</button><button id="afterClip">B · 이후</button><button class="primary" id="pairGo">나란히 보기</button></div>
+<p class="note" id="pairHint"></p><div id="pairDelta"></div></details>
+<div id="tossHelp" class="box" hidden><div class="tools"><b>토스 자동 분석</b><button class="primary" id="scanToss">세터와 공 추적</button><button id="pixelTarget">화면 목표점 지정</button><button id="applyNet" hidden>기준점 후보 적용</button></div><p class="note" id="tossStatus"></p><div id="tossTips"></div></div>
 <div class="row titlebar"><div><span class="tag">MOTION ANALYSIS</span><h1>배구 자세 분석</h1></div><span class="sp"></span>
 <div class="row" id="sources"><label class="btn primary">＋ 기기 영상<input type="file" id="file" accept="video/*,.mov,.mp4"></label><button id="drive">Drive에서 열기</button></div></div>
 <div id="cloudProgress" hidden role="status"></div>

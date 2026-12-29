@@ -71,13 +71,21 @@ function drawBallStatus(){
 }
 // A and B share the same progress. For attacks the hit is the middle anchor.
 const pair=()=>idx===5?[clips[2],clips[4]]:clips.slice(0,2);
+function comparisonMarks(a){
+ const p=a.data.auto.proxy,m=a.data.marks.slice();
+ m[2]??=p.take;m[4]??=p.hit;m[5]??=p.land;return m;
+}
+function twoViews(){return idx===5&&$('pairType')?.value==='views'}
+function viewSpan(i){return Math.min(...pair().map(a=>Math.abs(sec(a,M(a)[i])-sec(a,M(a)[4]))))}
 function syncFrame(a,u){
+ if(twoViews())return frame(a,sec(a,M(a)[4])-viewSpan(2)+u*(viewSpan(2)+viewSpan(5)));
  const [,,start,,hit,end]=M(a);
  const t=idx!==5?sec(a,start)+span(a,2,4)*u:
   u<=.5?sec(a,start)+span(a,2,4)*2*u:sec(a,hit)+span(a,4,5)*(2*u-1);
  return frame(a,t);
 }
 function syncPosition(a,f){
+ if(twoViews())return (sec(a,f)-sec(a,M(a)[4])+viewSpan(2))/(viewSpan(2)+viewSpan(5));
  const [,,start,,hit]=M(a);
  const x=(sec(a,f)-sec(a,start))/span(a,2,4);
  return idx!==5?x:f<=hit?x/2:.5+.5*(sec(a,f)-sec(a,hit))/span(a,4,5);
@@ -100,11 +108,12 @@ function syncGraph(){
  const lo=Math.min(0,...vals),hi=Math.max(1,...vals);
  const xy=q=>({x:q.x,y:145-120*(q.v-lo)/(hi-lo)});
  line(gc,{x:80,y:145},{x:920,y:145},'#424656',2);
- line(gc,{x:500,y:18},{x:500,y:155},'#9aa1af',2,true);
+ const hitX=twoViews()?80+840*viewSpan(2)/(viewSpan(2)+viewSpan(5)):500;
+ line(gc,{x:hitX,y:18},{x:hitX,y:155},'#9aa1af',2,true);
  text(gc,hi.toFixed(1),0,33,white,18);text(gc,lo.toFixed(1),0,148,white,18);
- ['도약','타격','착지'].forEach((label,i)=>text(gc,label,57+i*420,187,white,23));
+ (twoViews()?['시작','타격','종료']:['도약','타격','착지']).forEach((label,i)=>text(gc,label,i===1?hitX-23:57+i*420,187,white,23));
  sets.forEach((arr,i)=>arr.forEach((q,j)=>{
-  if(q&&arr[j-1])line(gc,xy(arr[j-1]),xy(q),i?pink:blue,4);
+  if(q&&arr[j-1]&&q.x<=920&&arr[j-1].x>=80)line(gc,xy(arr[j-1]),xy(q),i?pink:blue,4);
  }));
  if(!vals.length)text(gc,'도약부터 양쪽 골반 좌표가 필요합니다.',135,93,white,26);
  const x=80+840*progress;line(gc,{x,y:10},{x,y:150},yellow,3);
@@ -117,13 +126,13 @@ function compareStats(){
     m.delay==null?'—':Math.round(m.delay*1000)+' ms',r.kph!=null?r.speed:'—',r.angle||'—',...compareStudio(a)];
  });
  return '<table class="duelTable"><thead><tr><th>지표</th><th>A</th><th>B</th></tr></thead><tbody>'+
- ['체공','도약 → 타격','타격 → 착지','팔꿈치','정점 대비 타격','공 속도','비행각','릴리스 → 도약','공 정점 대비 도약','릴리스 → 타격','골반 → 어깨 정점','팔꿈치 → 손목 정점'].map((name,i)=>
+ [(pair().some(a=>a.data.auto?.proxy)?'상승~하강 추정':'체공'),'시작 → 타격','타격 → 종료','팔꿈치','정점 대비 타격','공 속도','비행각','릴리스 → 도약','공 정점 대비 도약','릴리스 → 타격','골반 → 어깨 정점','팔꿈치 → 손목 정점'].map((name,i)=>
  '<tr><td>'+name+'</td><td>'+rows[0][i]+'</td><td>'+rows[1][i]+'</td></tr>').join('')+'</tbody></table>';
 }
 $('attackA').onclick=()=>tab(2);$('attackB').onclick=()=>tab(4);$('duel').onclick=()=>tab(5);
 $('syncTools').onclick=e=>{
  const v=e.target.dataset.sync;
- if(v!=null&&ready()&&idx===5){stop();seek(+v)}
+ if(v!=null&&ready()&&idx===5){stop();seek(twoViews()&&+v===500?1000*viewSpan(2)/(viewSpan(2)+viewSpan(5)):+v)}
 };
 function calibrated(a){
  if(!a.data.confirmed||!basis(a))return;

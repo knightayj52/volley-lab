@@ -22,9 +22,10 @@ function restoreRecord(r){
  const point=p=>{
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.y<0||p.x>s.v.videoWidth||p.y>s.v.videoHeight)bad();
   if(p.quality!=null&&(!Number.isInteger(p.quality)||p.quality<0||p.quality>100))bad();
-  return {x:p.x,y:p.y,h:!!p.h,a:!!p.a,...(p.quality!=null?{quality:p.quality}:{}),...(p.filled?{filled:true}:{})}
+  return {x:p.x,y:p.y,h:!!p.h,a:!!p.a,...(p.quality!=null?{quality:p.quality}:{}),...(p.filled?{filled:true}:{}),...(p.h&&p.fit?{fit:true}:{}),...(p.h&&p.agreed?{agreed:true}:{})}
  };
  const safe={marks:d.marks.slice(),hand:d.hand,fps:d.fps,ref:d.ref.map(p=>p?point(p):null),points:{}};
+ if(!isAttack(idx)&&d.goal)safe.goal=point(d.goal);
  if(isAttack(idx)&&d.auto&&typeof d.auto==='object'){
   safe.auto={near:d.auto.near===true};
   for(const k of ['balls','frames','jumps','filled','recovered'])if(Number.isInteger(d.auto[k])&&d.auto[k]>=0&&d.auto[k]<=s.n)safe.auto[k]=d.auto[k];
