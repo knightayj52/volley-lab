@@ -82,7 +82,7 @@ function restoreRecord(r){
    }
   }
  }
- stop();checkpoint();s.data=safe;preview=-1;showOverlays=true;refresh();seek(safe.marks.find(Number.isInteger)??0);say('분석 기록을 불러왔습니다.');
+ stop();checkpoint();s.data=safe;if(safe.auto&&window.quickAnalyze?.simple())zoom=true;preview=-1;showOverlays=true;refresh();seek(safe.auto?.proxy?.hit??safe.marks.find(Number.isInteger)??0);say('분석 기록을 불러왔습니다.');
 }
 (()=>{
  const scope='https://www.googleapis.com/auth/drive.file';

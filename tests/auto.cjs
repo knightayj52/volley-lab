@@ -135,6 +135,11 @@ async function suite(engine){
  await p.click('#makeFilm');await p.click('#closeFilm');await done();
  assert.equal(await p.evaluate(()=>s.f),result.marks[2]);
  assert.equal(await p.locator('.phaseCoach').count(),6);
+ assert.equal(await p.locator('#jumpStrip button').count(),6);
+ await p.locator('#jumpStrip button').nth(4).click();
+ assert.equal(await p.evaluate(()=>s.f),result.marks[4]);
+ assert(await p.evaluate(()=>!document.querySelector('.evidence').open));
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await p.locator('.phaseCoach button').nth(4).click();
  assert.equal(await p.evaluate(()=>s.f),result.marks[4]);
  assert.match(await p.innerText('#liveCoach'),/타격/);

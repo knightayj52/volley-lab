@@ -435,3 +435,53 @@ function jointReview(a,frames){
  }
  return out;
 }
+// One observation and one practice cue. Keep full evidence in the report.
+function courtCue(a,review,i){
+ const row=review.rows[i],c=row.check,j=review.joints;
+ const [stride,plant,take,draw,hit,land]=review.frames;
+ const dt=(l,r)=>(sec(a,r)-sec(a,l)).toFixed(2)+'초';
+ const fallback=[c.status==='판단 보류'?'이 장면은 추가 확인이 필요합니다':c.status,c.detail.split('. ')[0],c.tip?.split('. ')[0]||'선수의 관절이 보이는지 확인하세요.'];
+ if(row.f==null)return ['시점 미확인',row.basis,'앞뒤 장면에서 움직임을 확인하세요.'];
+ const track=a.data.track,alt=a.data.auto.proxy;
+ if(i===0&&plant!=null&&stride!=null){
+  const slower=c.status==='감속 확인',fast=c.status==='가속';
+  return [fast?'마지막 걸음에 속도가 붙습니다':slower?'디딤 전에 속도가 줄어듭니다':'도움닫기 리듬을 확인하세요',
+   '첫 이동부터 발 디딤까지 '+dt(stride,plant)+'입니다.',
+   slower?'출발을 조금 늦춰 중간에 기다리는 시간이 줄어드는지 보세요.':'마지막 두 걸음이 끊기지 않도록 같은 리듬을 반복하세요.'];
+ }
+ if(i===1&&plant!=null&&take>plant){
+  const p=P(a,plant),d=p[12]&&p[13]?Math.round(Math.abs(p[12].x-p[13].x)):0;
+  return ['마지막 발을 모으는 구간입니다',
+   (d?'발목 간격 약 '+d+'px · ':'')+(alt?'상승':'도약')+'까지 '+dt(plant,take),
+   '앞발을 짚은 뒤 반대 발이 따라오는 순간을 확인하세요.'];
+ }
+ if(i===2&&alt&&track&&c.status==='허리 부근 이동 추정'){
+  const v=track[take],u=track[alt.peak];
+  if(v&&u&&!v.h&&!u.h){
+   const x=u.x-v.x,y=v.y-u.y,big=Math.abs(x)>y*1.25;
+   return [big?'위보다 옆으로 더 이동합니다':'허리의 상승 경로를 확인하세요',
+    '허리 부근이 화면 '+(x<0?'왼쪽':'오른쪽')+'으로 '+Math.round(Math.abs(x))+'px, 위로 '+Math.round(y)+'px 이동했습니다.',
+    big?'마지막 발을 조금 빨리 모아 옆으로 흐르는 양을 비교하세요.':'같은 출발점에서 점프해 상승 경로를 비교하세요.'];
+  }
+ }
+ if(i===3&&draw!=null&&hit>draw&&c.moment!=null){
+  return ['뒤쪽 팔이 앞으로 전환되는 구간입니다','팔 움직임이 포착된 뒤 '+dt(draw,hit)+'에 타격 후보가 보입니다.',
+   '앞손이 내려올 때 타격 팔이 공을 향해 이어지는지 보세요.'];
+ }
+ if(i===4&&hit!=null){
+  const p=P(a,hit),ball=p[0],head=p[1];
+  if(ball&&head){
+   const gap=ball.x-head.x,n=Math.abs(Math.round(gap));
+   const lag=alt?Math.round((sec(a,hit)-sec(a,alt.peak))*1000):null;
+   return [n>3?'공이 머리 '+(gap<0?'왼쪽':'오른쪽')+'에 있습니다':'공과 머리가 수직에 가깝습니다',
+    '화면 가로 차이 '+n+'px'+(lag!=null?' · 머리 정점 '+(lag===0?'동시':Math.abs(lag)+'ms '+(lag>0?'후':'전')):''),
+    lag!=null&&Math.abs(lag)<70?'정점 가까이에서 만납니다. 같은 토스에서 이 리듬을 반복하세요.':'공과 손이 만나는 높이를 다음 시도와 비교하세요.'];
+  }
+ }
+ if(i===5&&hit!=null&&land>hit){
+  return [alt?'하강 후 몸이 이동하는 방향을 보세요':'착지 후 균형을 확인하세요',
+   c.status==='하강 후 이동 추정'?c.detail.split('동안 ').at(-1):'타격부터 '+(alt?'하강 종료':'착지')+'까지 '+dt(hit,land)+'입니다.',
+   '첫발이 닿은 뒤 골반이 두 발 사이로 돌아오는지 확인하세요.'];
+ }
+ return fallback;
+}
