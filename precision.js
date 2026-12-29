@@ -253,7 +253,7 @@ const Precision=(()=>{
   const prev=m.proxy?.hit??d.marks[4];
   for(const p of Object.values(d.points))delete p[0];
   for(const p of path)(d.points[p.f]??={})[0]={x:+p.x.toFixed(2),y:+p.y.toFixed(2),a:true};
-  m.balls=path.length;m.pinned=true;
+  m.balls=path.length;m.pinned=true;delete m.bend;delete m.descent;
   delete d.spin;delete d.contact;
   if(d.apex!=null&&!P(a,d.apex)[0])delete d.apex;
   if(d.release!=null&&!P(a,d.release)[0])delete d.release;

@@ -48,6 +48,10 @@ function restoreRecord(r){
     safe.zones[f]={...point(q),size:q.size};
    }
   }
+  if(valid(d.auto.descent)&&d.points[d.auto.descent]?.[0]){
+   safe.auto.descent=d.auto.descent;
+   if(d.auto.bend===d.auto.descent)safe.auto.bend=d.auto.bend;
+  }
   if(valid(d.auto.set))safe.auto.set=d.auto.set;
   if(d.auto.proxy){
    const {take,land,peak,hit}=d.auto.proxy;

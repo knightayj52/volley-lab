@@ -43,7 +43,7 @@ window.quickAnalyze=(()=>{
   $('autoReport').hidden=!a.n||!Object.keys(a.data.points).length;
   $('autoRetry').hidden=!a.n;
   $('autoRetry').textContent=meta?'다시 분석':'자동 분석 시작';
-  $('autoTitle').textContent=!a.n?'스파이크 촬영 팁':a.issue||(!meta?'현재 영상':meta.proxy?'공격 장면 추정':meta.jumps?'점프 분석 결과':meta.set!=null?'토스 동작 후보':'선수 추적 결과');
+  $('autoTitle').textContent=!a.n?'스파이크 촬영 팁':a.issue||(!meta?'현재 영상':meta.descent!=null?'공 경로 다시 보기':meta.proxy?'공격 장면 추정':meta.jumps?'점프 분석 결과':meta.set!=null?'토스 동작 후보':'선수 추적 결과');
   if(!a.n){
    line('선수 한 명은 자동으로 추적합니다. 가로와 세로 영상 모두 사용할 수 있습니다.');
    line('도움닫기부터 착지까지 발과 공이 모두 보이는 짧은 영상을 추천합니다. 처음에는 인터넷에서 분석 모델을 내려받습니다.','small');
@@ -97,11 +97,15 @@ window.quickAnalyze=(()=>{
   jump('토스 후보',meta.set);jump('릴리스',a.data.release);jump('공 정점',a.data.apex);
   if(alt)jump('머리 정점',alt.peak);else jump('골반 정점',m.peak);
   if(!review)M(a).forEach((f,i)=>jump(i===4?'타격 후보':spike[i][0],f));
-  const moment=alt?.hit??hit??alt?.peak;
+  if(meta.descent!=null){
+   jump(meta.bend!=null?'공 방향 전환 후보':'공 하강 구간 끝',meta.descent);
+   line('공이 내려오는 경로를 찾았어요. '+(meta.bend!=null?'분홍 선은 방향 전환 후의 이동입니다. ':'')+'손과의 접촉은 확인되지 않았어요.','small');
+  }
+  const moment=alt?.hit??hit??meta.descent??alt?.peak;
   if(moment!=null){
    const replay=tag('button','▶ 공격 다시 보기 · 0.25×','primary');
    replay.onclick=()=>{
-    stop();zoom=true;$('rate').value='.25';
+    stop();zoom=meta.descent==null;$('rate').value='.25';
     const start=frame(a,Math.max(0,Math.min(sec(a,moment)-1.45,sec(a,review?.frames[0]??moment)-.15)));
     const end=frame(a,Math.max(sec(a,moment)+.85,sec(a,review?.frames[5]??moment)+.25));
     seek(start);a.reviewEnd=end;play();$('stage').scrollIntoView({block:'nearest'});
@@ -161,7 +165,7 @@ window.quickAnalyze=(()=>{
    more(alt.hit!=null?'공이 내려오다가 방향이 바뀌는 순간을 타격 후보로 잡았습니다. 손과 공의 접촉은 확인되지 않았습니다.':'공의 하강 구간에서 머리가 올라가는 동작이 보입니다. 타격 시점은 확인되지 않았습니다.');
    more('점선은 추정 위치입니다. 무릎 범위는 디딤 전후 양쪽 화면 내각을 모은 값이고, 팔꿈치 윤곽 범위는 여러 후보를 비교한 값입니다. 실제 관절의 회전각과 다를 수 있습니다.','small');
   }else if(meta.set!=null)more('두 손에서 공이 위로 멀어지는 장면입니다. 백토스 목표와 두 영상 비교는 전문가 모드에서 확인하세요.');
-  else line('도약과 착지를 연결하지 못했습니다. 자세가 보이는 구간은 영상에서 확인할 수 있어요. 공격 전후가 한 장면에 담긴 영상을 사용하세요.');
+  else if(meta.descent==null)line('도약과 착지를 연결하지 못했습니다. 자세가 보이는 구간은 영상에서 확인할 수 있어요. 공격 전후가 한 장면에 담긴 영상을 사용하세요.');
   if(meta.frames<a.n*.65)line('선수 추적이 끊긴 구간이 있습니다. 선수들이 겹치지 않는 짧은 장면으로 다시 시도해 보세요.');
   if(!meta.balls)line('공의 경로를 구분하기 어려워 공 관련 수치는 생략했습니다.','small');
   line('단일 카메라 추정치 · 점선은 가려지거나 불확실한 관절입니다.','small');
@@ -447,7 +451,8 @@ window.quickAnalyze=(()=>{
      await Precision.refine(draft,meta,identity?.spots,target.radius,crop,async f=>{check();await scanAt(f);check()},background,small);
     }
    }
-   const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.proxy?.peak??M(draft)[2]??meta.set??at;
+   if(!toss&&target)Replay.recover(draft,meta,balls.patches,frames,target.radius);
+   const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.descent??meta.proxy?.peak??M(draft)[2]??meta.set??at;
    // Do not discard completed measurements just because preview seeking failed.
    reader?.close();reader=null;
    try{await moveTo(a,resultFrame)}catch(err){

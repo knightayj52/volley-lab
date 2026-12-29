@@ -47,10 +47,24 @@ window.ballCorrection=(()=>{
     $('pinProgress').value=(i-lo+1)/(hi-lo+1);
    }
    if(cancel||s!==a||old!==a.data)return;
-   const result=Precision.pinned(a,stream.frames,f,q,r);
+   let result=Precision.pinned(a,stream.frames,f,q,r);
+   if(result?.impact==null&&old.marks[4]==null&&!old.auto.proxy){
+    // Honour the tap. A valid arc elsewhere on the court must not replace it.
+    const partial=Replay.descent(a,stream.frames,[],r);
+    const point=partial?.path.find(p=>p.f===f);
+    const head=P(a,f)[1];
+    if(point&&Math.hypot(point.x-q.x,point.y-q.y)<.48*r&&
+       (!head||Math.hypot(head.x-q.x,head.y-q.y)>.72*r)){
+     result={path:partial.path,impact:null,partial};
+    }
+   }
    if(!result){msg='연속된 공을 찾지 못해 그대로 두었어요. 공이 손이나 몸과 떨어진 장면에서 다시 선택하세요.';return}
    const next=JSON.parse(JSON.stringify(old));
    Precision.apply({...a,data:next},result);
+   if(result.partial){
+    next.auto.descent=result.partial.end;
+    if(result.partial.turn)next.auto.bend=result.partial.end;
+   }
    checkpoint();prior=old;undo=next;a.data=next;
    zoom=false;showOverlays=true;
    msg='공 경로 '+result.path.length+'프레임 확인 · '+(result.impact==null?'타격 시점은 미확인':'공을 다시 추적했어요.');
