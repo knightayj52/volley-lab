@@ -205,16 +205,19 @@ window.quickAnalyze=(()=>{
   a.issue='';a.detail='';v.onseeked=null;selected=null;
   $('scanFrame').hidden=true;
   // Reuse the already loaded local blob, including for Drive files.
-  async function scanAt(f){
-   try{await moveTo(a,f)}catch(err){
-    check();if(err.message!=='seek'||task.recovered||!v.src.startsWith('blob:'))throw err;
-    task.recovered=true;
+  async function reloadSource(){
     await new Promise((resolve,reject)=>{
      const clear=()=>{clearTimeout(t);v.removeEventListener('loadeddata',done)};
      const done=()=>{clear();resolve()};
      const t=setTimeout(()=>{clear();reject(Error('seek'))},12000);
      v.addEventListener('loadeddata',done);v.load();
     });
+  }
+  async function scanAt(f){
+   try{await moveTo(a,f)}catch(err){
+    check();if(err.message!=='seek'||task.recovered||!v.src.startsWith('blob:'))throw err;
+    task.recovered=true;
+    await reloadSource();
     check();await moveTo(a,f);
    }
    // A seeked event may precede presentation of the decoded frame. Drawing
@@ -237,7 +240,12 @@ window.quickAnalyze=(()=>{
     task.abort=()=>reject(Error('cancel'));timer=setTimeout(()=>reject(Error('timeout')),90000);
    })]);
    clearTimeout(timer);task.abort=null;check();stage='scan';
-   if(retry){status('같은 영상에서 다시 분석 중','처음부터 전체 구간을 확인합니다.');await scanAt(0);check()}
+   if(retry){
+    status('같은 영상에서 다시 분석 중','처음부터 전체 구간을 확인합니다.');
+    // WebKit can keep serving the last image after an ended video seeks back.
+    if(v.src.startsWith('blob:')){await reloadSource();check()}
+    await scanAt(0);check();
+   }
    const w=v.videoWidth,h=v.videoHeight;
    function layer(max){
     const node=document.createElement('canvas'),k=Math.min(1,max/Math.max(w,h));
