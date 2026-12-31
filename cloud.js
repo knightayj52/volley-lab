@@ -40,7 +40,7 @@ function restoreRecord(r){
   const band=d.auto.kneeBand;
   if(Array.isArray(band)&&band.length===2&&band.every(n=>Number.isInteger(n)&&n>=0&&n<=180)&&band[0]<=band[1])safe.auto.kneeBand=band.slice();
   if(valid(d.auto.isolated))safe.auto.isolated=d.auto.isolated;
-  for(const key of ['turn','lift','soles','pinned'])if(d.auto[key]===true)safe.auto[key]=true;
+  for(const key of ['turn','lift','soles','pinned','indirect'])if(d.auto[key]===true)safe.auto[key]=true;
   if(d.zones){
    safe.zones={};
    for(const [f,q] of Object.entries(d.zones)){
@@ -55,6 +55,7 @@ function restoreRecord(r){
    if(valid(jump?.peak)&&safe.auto.bend===d.marks[4]&&safe.auto.scale)
     safe.auto.jump={peak:jump.peak,recovered:valid(jump.recovered)?jump.recovered:0};
   }
+  if(valid(d.auto.bodyPeak)&&d.marks[2]!=null&&d.marks[2]<=d.auto.bodyPeak&&d.auto.bodyPeak<d.marks[5])safe.auto.bodyPeak=d.auto.bodyPeak;
   if(valid(d.auto.set))safe.auto.set=d.auto.set;
   if(d.auto.proxy){
    const {take,land,peak,hit}=d.auto.proxy;
