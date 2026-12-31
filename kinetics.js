@@ -117,7 +117,9 @@ const Kinetics=(()=>{
   const before=all.filter(q=>q.f<take&&t(take)-q.t<1.35);
   const slow=t(land)-t(take)>.95;
   const floor=!!(m.indirect||m.proxy&&!m.proxy.shoe),hasHit=!!(hit!=null&&hit>take&&hit<land&&(m.near||m.turn||m.proxy?.hit!=null||a.data.contact?.f===hit));
-  const highest=air.filter(q=>trusted(pair(q.p,8))).sort((x,y)=>x.h-y.h)[0]?.f;
+  const clear=air.filter(q=>trusted(pair(q.p,8)));
+  const high=clear.map(q=>({f:q.f,h:med(clear.filter(v=>Math.abs(v.t-q.t)<=Math.max(.054,1.15/a.data.fps)).map(v=>v.h))}));
+  const highest=high.filter(q=>high.some(p=>Math.abs(q.f-p.f)===1&&Math.abs(q.h-p.h)<.4*r)).sort((a,b)=>a.h-b.h)[0]?.f;
   const peak=[m.jump?.peak,m.bodyPeak,m.proxy?.peak,highest].find(f=>f>take&&f<land)??frame(a,(t(take)+t(land))/2);
   const hand=a.data.hand||7;
   const arms=[];
@@ -127,7 +129,12 @@ const Kinetics=(()=>{
    arms.push({f:q.f,j,w,e,s});
   }
   const reliable=arms.filter(u=>arms.some(v=>u.j===v.j&&Math.abs(v.f-u.f)===1&&gap(v.w,u.w)<1.8*r));
-  const wrist=reliable.sort((u,v)=>u.w.y-v.w.y)[0];
+  // A forearm below the eyes after the swing is not the apex.
+  const wrist=reliable.filter(headVisible).sort((u,v)=>u.w.y-v.w.y)[0];
+  function headVisible(u){
+   const face=P(a,u.f)[1];
+   return trusted(face)&&u.w.y<=face.y+.08*r;
+  }
   const target=hasHit?hit:(wrist?.f??peak);
   if(!hasHit)frames[4]=null;
   if(frames[1]==null)frames[1]=before.filter(q=>t(take)-q.t<.35&&trusted(pair(q.p,8))).sort((a,b)=>b.h-a.h)[0]?.f??null;
@@ -195,7 +202,8 @@ const Kinetics=(()=>{
    low?'팔을 몸 옆에 둔 채 급하게 뻗는지 보세요. 반대 손으로 공을 가리키며 팔을 미리 준비해 보세요.':'반대 손이 내려갈 때 타격 팔이 앞으로 나오는지 느린 화면으로 확인하세요.',low?3:0,arm?'추정':'구간만 표시',arm?time(draw):time(take)+'~'+time(target));
   const delta=hasHit&&highest!=null?t(hit)-t(highest):null;
   const close=Math.max(.075,1.55/a.data.fps);
-  const enough=delta!=null&&air.filter(q=>trusted(pair(q.p,8))).length>=Math.max(4,.68*(land-take))&&t(land)-t(take)<.96;
+  const enough=delta!=null&&clear.length>=Math.max(4,.68*(land-take))&&t(land)-t(take)<.96&&
+   clear.some(q=>Math.abs(q.f-target)<=1)&&!floor&&!m.proxy;
   const late=enough&&delta>close,early=enough&&delta< -close;
   const source=hasHit?(m.near?'손목과 공의 근접':m.turn||m.proxy?'공의 방향 변화':'직접 지정'):wrist?'손목 최고점':'공중 구간';
   const hitTitle=hasHit?'타격 후보':wrist?'손 최고점':'공중 구간';
@@ -217,7 +225,61 @@ const Kinetics=(()=>{
    outside?'착지 뒤 골반이 발 바깥에 보여요':moves?'착지 뒤에도 같은 쪽으로 움직여요':floor?'착지 순간은 발이 가려졌어요':'착지 직후 균형을 확인하세요',
    outside?'여러 장에서 골반 중심이 화면상 두 발 사이를 벗어났어요.':drift!=null?'착지 직후 좌우 이동은 몸통 길이의 약 '+Math.abs(drift).toFixed(1)+'배예요.':'착지 후 골반이나 발이 가려져 균형을 단정할 수 없어요.',
    moves||outside?'다음 동작으로 넘어가는 상황이 아니라면 낮은 점프부터 착지 후 한 박자 멈춰 보세요.':'발이 닿은 뒤 무릎과 엉덩이가 함께 굽혀지는지 보세요. 같은 자리에서 한 박자 멈춰 보세요.',moves||outside?4:0,floor?'확인 필요':'추정');
-  const focus=[5,3,4,2,1,0].find(i=>weights[i]>0&&weights[i]===Math.max(...weights))??(slow?2:enough?4:wrist&&!hasHit?4:faster?0:joints.knee?1:arm?3:2);
+  // Keep the card, step buttons and exported video on the same evidence.
+  function explain(i,status,detail,tip){
+   const row=rows[i];Object.assign(row.check,{status,detail,tip});
+   row.detail=detail;row.tip=tip;cues[i]=[status,detail,tip];
+  }
+  if(approach&&trusted(mid)&&!slow){
+   const first=gap(s,mid),last=gap(mid,p);
+   const more=last>first*1.28,less=last<first*.72;
+   if(first>.32*r&&last>.32*r)explain(0,
+    more?'디딤 직전 이동이 커졌어요':less?'디딤 직전 이동이 줄었어요':'두 구간의 이동이 비슷해요',
+    '도움닫기 '+span(stride,plant)+' · 후반 머리 이동은 전반의 약 '+(last/first).toFixed(1)+'배',
+    less?'공을 기다리며 멈췄다면 출발을 조금 늦추고 마지막 두 발을 이어 보세요.':
+    more?'마지막 두 발의 리듬을 유지하며 같은 토스로 세 번 뛰어 보세요.':'마지막 두 발에서 팔을 뒤로 보낸 뒤, 디딤에 맞춰 올려 보세요.');
+  }
+  if(plant!=null&&!slow){
+   const push=before.filter(q=>q.f>=plant&&[6,7].every(j=>trusted(q.p[j])&&trusted(q.p[j-4])));
+   const swing=push.find(q=>[6,7].every(j=>q.p[j].y<q.p[j-4].y+.22*r));
+   if(swing&&push.length>=3)explain(1,'양손이 어깨까지 올라왔어요',
+    '도약 '+span(swing.f,take)+' 전'+(joints.knee?' · 디딤 무릎 '+joints.knee:''),
+    '팔을 올린 뒤 멈추는지 보세요. 양팔과 무릎이 함께 펴지도록 맞춰 보세요.');
+   else if(joints.knee)explain(1,'디딜 때 무릎이 굽혀졌어요',
+    '무릎 내각 '+joints.knee+' · 디딤부터 도약까지 '+span(plant,take),
+    '같은 토스에서 발을 디딘 뒤 곧바로 양팔을 올려 보세요. 디딤 시간을 비교하세요.');
+  }
+  if(!low&&arm){
+   const back=arms.filter(q=>q.j===arm.j&&q.f>=take&&q.f<target);
+   const up=back.filter(q=>q.w.y<q.s.y).length;
+   if(up>=2)explain(3,arm.e.y>arm.s.y+.22*r?'팔꿈치가 어깨 아래에 보여요':'팔꿈치가 어깨 높이 이상이에요',
+    '손목이 어깨보다 높은 장면 '+up+'장'+(!slow&&hasHit?' · 타격 후보 '+span(draw,target)+' 전':''),
+    '반대 손을 내릴 때 타격 팔이 지체 없이 앞으로 나오는지 비교하세요.');
+  }else if(!arm&&joints.turn&&plant!=null){
+   explain(3,'디딤 전 몸통의 방향 변화',joints.turn+' · 깊이 추정',
+    '팔 각도는 불분명해요. 반대 손이 내려갈 때 어깨가 함께 돌아가는지 보세요.');
+  }
+  if(hasHit&&!slow){
+   const gapText='도약 '+span(take,hit)+' 뒤 · '+(enough?'골반 정점과 '+Math.abs(delta).toFixed(2)+'초 차이':source+' 기준');
+   if(!early&&!late){
+    const point=P(a,hit)[0],face=head(hit);
+    const closeToFace=trusted(point)&&trusted(face)&&point.y<face.y&&face.y-point.y<1.45*r;
+    explain(4,closeToFace?'공이 얼굴 가까이 내려왔어요':enough?'골반이 높을 때 공이 꺾였어요':'공격 순간을 좁혔어요',
+     gapText,closeToFace?'같은 토스에서 팔을 조금 일찍 뻗어 보세요. 공이 더 높을 때 만나는지 비교하세요.':
+      enough?'지금의 도약 리듬을 유지하고, 손과 공이 가장 가까운 장면을 비교하세요.':
+      '공이 꺾이기 직전부터 한 장씩 넘겨 손이 공을 향해 뻗는지 보세요.');
+    if(closeToFace)weights[4]=2;
+   }
+  }
+  if(!moves&&!outside&&!slow&&!floor&&both&&drift!=null){
+   const quiet=Math.abs(drift)<.22;
+   explain(5,quiet?'착지 뒤 좌우 이동이 작아요':'착지 뒤에도 골반이 움직여요',
+    '착지 직후 골반 이동은 몸통 길이의 약 '+Math.abs(drift).toFixed(1)+'배 · 화면 기준',
+    quiet?'이 균형을 유지하며 다음 준비 자세로 이어 보세요.':'다음 동작이 없다면 착지한 자리에서 한 박자 멈추는 연습을 해 보세요.');
+  }
+  if(slow)explain(2,'영상 재생 속도 확인이 필요해요','영상 속 도약부터 착지까지 '+span(take,land)+' · 실제 체공시간 보류',
+   '원래 촬영 속도로 불러오면 체공시간을 비교할 수 있어요.');
+  const focus=[5,4,3,2,1,0].find(i=>weights[i]>0&&weights[i]===Math.max(...weights))??(slow?2:enough?4:wrist&&!hasHit?4:faster?0:joints.knee?1:arm?3:2);
   const intervals=[[slow?'영상 구간':floor?'상승 구간':'체공 추정',span(take,land)]];
   if(hasHit&&!slow)intervals.push(['도약 → 타격 후보',span(take,hit)],['타격 후보 → 착지',span(hit,land)]);
   return {frames,rows,checks:rows.map(q=>q.check),joints,cues,focus,intervals,hasHit,hitTitle,target,peak,floor,slow,

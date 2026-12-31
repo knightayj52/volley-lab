@@ -129,6 +129,7 @@ window.quickAnalyze=(()=>{
      timing.append(btn);
     }
     panel.append(timing,tag('small',review.intervals[0].join(' ')+' · '+review.evidence));
+    if(a.data.fps>0&&a.data.fps<24)panel.append(tag('small','한 장 간격은 평균 약 '+(1/a.data.fps).toFixed(2)+'초예요. 도약이나 착지가 두 장 사이에 있을 수 있어요.'));
    }
    panel.append(tag('p',cue[2]));
    const tools=tag('div','','tools'),playCut=tag('button','▶ '+review.rows[focus].name+' 다시 보기','primary'),save=tag('button','해설 영상 만들기');
@@ -277,10 +278,15 @@ window.quickAnalyze=(()=>{
     task.abort=()=>reject(Error('cancel'));timer=setTimeout(()=>reject(Error('timeout')),90000);
    })]);
    clearTimeout(timer);task.abort=null;check();stage='scan';
-   if(retry){
+   // Decode presentation timestamps identically on first import and repeat.
+   // A rotated track stays on the native path, which applies its display matrix.
+   if(!toss&&a.data.fps<24&&a.pts&&a.file&&Math.max(v.videoWidth,v.videoHeight)>460&&window.VideoDecoder&&window.EncodedVideoChunk){
+    reader=await FilmSource.open(a,$('stage'),check,true);check();
+   }
+   if(retry&&!reader){
     status('같은 영상에서 다시 분석 중','처음부터 전체 구간을 확인합니다.');
     // WebKit can keep serving the last image after an ended video seeks back.
-    if(a.file&&a.pts&&window.VideoDecoder&&window.EncodedVideoChunk){
+    if(a.file&&a.pts&&Math.max(v.videoWidth,v.videoHeight)<=460&&window.VideoDecoder&&window.EncodedVideoChunk){
      reader=await FilmSource.open(a,$('stage'),check);check();
     }else if(v.src.startsWith('blob:')||v.src.startsWith('data:')){await reloadSource();check()}
     await scanAt(0);check();
@@ -373,11 +379,25 @@ window.quickAnalyze=(()=>{
    // Follow away from the chosen frame in each direction. Keep coordinates in source space.
    const order=Array.from({length:a.n},(_,i)=>!focus?i:i<a.n-at?at+i:a.n-1-i);
    const trace={};let tracker;
+   // Reverse seeks normally restart the decoder at a keyframe. Read a short
+   // forward block instead, bounded to 12 MiB of RGBA, and consume it in reverse.
+   const reverse=[],chunk=Math.min(12,Math.floor(12*1024*1024/(w*h*4)));
+   async function backwards(f){
+    if(!reverse.length){
+     for(let j=Math.max(0,f-chunk+1);j<=f;j++){
+      await scanAt(j);check();
+      const tile=document.createElement('canvas');tile.width=w;tile.height=h;
+      tile.getContext('2d').drawImage(picture,0,0,w,h);reverse.push(tile);
+     }
+    }
+    picture=reverse.pop();a.f=f;
+   }
    let last=target,vx=0,vy=0,missing=0;
    a.f=-1;
    for(const [step,f] of order.entries()){
     check();
-    try{await scanAt(f)}catch(err){
+    try{if(focus&&f<at&&chunk>=2&&(reverse.length||reader?.direct))await backwards(f);else await scanAt(f)}catch(err){
+     reverse.length=0;
      check();
      if(err.message!=='seek'||f===at||skipped.size>=Math.min(3,Math.ceil(a.n*.02)))throw err;
      // A missing image is a gap. Never assign the previous player's pixels to this time.
@@ -480,6 +500,13 @@ window.quickAnalyze=(()=>{
      status('선수 다시 찾는 중','선택한 장면의 앞뒤를 확대해 몸통과 팔다리 위치를 다시 봅니다.');
      try{await Kinetics.reconnect(draft,meta,at,target,seeds,crop,async f=>{check();await scanAt(f);check()},identity?.spots)}catch(err){check();if(err.message!=='seek')throw err}
     }
+    // A head/hip that was lost during crossing may have been restored by
+    // the shirt pass. Re-evaluate both flight branches against this player
+    // before settling for a wrist-only mark. Use only the existing detections.
+    if(balls.patches&&!meta.proxy&&!meta.turn&&!meta.near&&!meta.balls){
+     const locked=new Map(Object.entries(draft.data.points).map(([i,points])=>[+i,{points}]));
+     Rally.rescue(draft,locked,meta,balls.patches,target.radius,false);
+    }
     Precision.append(draft,meta,balls.patches,target.radius);
     if(meta.lift||draft.data.zones){
      status('도약과 착지 다시 확인 중','신발과 바닥의 경계, 가려진 관절을 비교합니다.');
@@ -503,6 +530,7 @@ window.quickAnalyze=(()=>{
     }
     Kinetics.finish(draft,meta,identity?.spots);
    }
+   if(!toss&&target)Replay.audit(draft,meta,balls.patches,seeds,target.radius);
    const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.bodyPeak??meta.descent??meta.proxy?.peak??M(draft)[2]??meta.set??at;
    // Do not discard completed measurements just because preview seeking failed.
    reader?.close();reader=null;

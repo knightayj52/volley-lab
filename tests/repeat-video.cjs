@@ -63,6 +63,7 @@ async function analyze(browser){
    if(process.env.EXPECT_REGION)assert(r.endRegion&&r.endPose&&r.estimated);
    r.events.forEach((v,j)=>{if(!poseOnly||j!==1)assert(v!=null&&Math.abs(v-[take,hit,land][j])<.11)});
    if(first)assert.equal(r.ballFrames,first.ballFrames);
+   if(first&&process.env.STRICT_EVENTS)assert.deepEqual(r.events,first.events);
    if(first)r.frames.forEach((f,j)=>assert(f==null?first.frames[j]==null:first.frames[j]!=null&&Math.abs(f-first.frames[j])<=2));
    first??=r;
   }

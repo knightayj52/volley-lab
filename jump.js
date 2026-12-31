@@ -15,7 +15,21 @@ const Jump=(()=>{
    rows[f]=[[10.3,0],[7.7,1.8],[8.3,1.38]].map(([l,t])=>crop(cx,cy,l*r,t?{half:r*t}:false,true));
    progress((f-lo+1)/(hi-lo+1));
   }
-  return resolve(a,meta,r,rows,body);
+  // A crop centred on the turn loses a travelling athlete at the edges.
+  // Add a player-centred view, but use it only as corroboration for the
+  // tracked torso. Never accept the nearest arm in isolation.
+  const result=resolve(a,meta,r,rows,body);
+  if(result)return result;
+  if(!body&&fps<24){
+   for(let f=lo;f<=hi;f++){
+    const p=P(a,f),h=hip(p),zone=a.data.zones?.[f];
+    const x=h?.x??zone?.x??cx,y=h?.y??zone?.y??cy;
+    if(Math.abs(x-cx)>5*r)continue;
+    await seek(f);
+    rows[f].push(crop(x,y,8.9*r,false,true),crop(x,y,7.8*r,{half:2.3*r},true));
+   }
+   return resolve(a,meta,r,rows,body);
+  }
  }
  function resolve(a,meta,r,rows,body=null){
   const hit=body?.f??meta.bend,ball=P(a,hit)[0],fps=a.data.fps;
@@ -93,6 +107,20 @@ const Jump=(()=>{
   };
   const lift=edge(-1,left);
   let land=edge(1,right);
+  // Sparse video often misses the first toe contact. A single bad next
+  // ankle used to delay the landing until the player had stood up again.
+  // Check both sides of the edge with an independent local floor estimate.
+  if(fps<24){
+   const ground=median(after.map(p=>p.ankle));
+   const returning=series.find((p,i)=>{
+    if(p.f<=hit+1||p.f>=land||p.h.y<up+.50*r||p.ankle<ground-.30*r)return false;
+    const prev=series[i-1],next=series.slice(i+1,i+4);
+    return prev&&prev.f===p.f-1&&p.ankle-prev.ankle>.10*r&&
+     prev.ankle<ground-.32*r&&next.filter(q=>q.ankle>=ground-.35*r).length>=2&&
+     median(next.map(q=>q.h.y))>=p.h.y-.15*r;
+   });
+   if(returning&&land!=null&&sec(a,land)-sec(a,returning.f)<.25)land=returning.f;
+  }
   // When ankles are obscured and the estimated floor moved up abruptly,
   // wait for the head to return to the pre-jump band. Mark this as indirect.
   let indirect=false;
@@ -103,8 +131,17 @@ const Jump=(()=>{
   }
   const baseline=median(before.map(q=>q.head.y)),top=median(mid.map(q=>q.head.y));
   if(baseline-top<.46*r)return;
-  const take=series.find(q=>q.f>=lift&&q.f<hit&&q.head.y<=baseline-.40*(baseline-top)&&
+  let take=series.find(q=>q.f>=lift&&q.f<hit&&q.head.y<=baseline-.40*(baseline-top)&&
    q.ankle<left-.32*r&&track[q.f+1]?.ankle<left-.2*r)?.f;
+  // An ankle may rise while the shoe is still rolling onto the toes.
+  // With enough temporal resolution keep the last supported frame on
+  // the ground if the next sample confirms continuing foot clearance.
+  if(fps>=24&&take!=null&&take+2<hit&&track[take+1]&&track[take+2]){
+   const a0=track[take],a1=track[take+1],a2=track[take+2];
+   const base=median(series.filter(v=>v.f<take&&take-v.f<=.16*fps).map(v=>v.ankle));
+   if(a0.ankle>base-.39*r&&a1.ankle<a0.ankle-.09*r&&a2.ankle<=a1.ankle+.05*r&&
+     a1.h.y<=a0.h.y&&a0.foot>=shoe(before)-.56*r)take++;
+  }
   if(take==null||land==null||peak<take||peak>=land||take>=hit-1||land<=hit+1||land-take<.2*fps||land-take>.95*fps)return;
   if(series.filter(p=>p.f>=take&&p.f<=land).length<.82*(land-take))return;
   const plant=series.filter(p=>p.f<take&&take-p.f<=fps*.32).sort((u,v)=>v.h.y-u.h.y)[0]?.f;
@@ -138,8 +175,19 @@ const Jump=(()=>{
    const agree=candidates[f].filter(u=>!u.original&&gap(u.h,p.h)<.52*r&&gap(u.head,p.head)<.55*r);
    if(a.data.zones?.[f]||!old[1]||gap(old[1],p.head)>.76*r)recovered++;
    for(let j=1;j<=13;j++){
-    const v=p.q[j];if(!v)continue;
-    const count=agree.filter(u=>u.q[j]&&gap(u.q[j],v)<.43*r).length;
+    let v=p.q[j];
+    // Prefer a supported limb to a lower-confidence single crop. Reject
+    // outliers even when the candidate detector reports high visibility.
+    if(j>=4&&j<=7||j>=10){
+     const votes=agree.map(u=>u.q[j]).filter(trusted);
+     let count=1;
+     for(const pt of votes){
+      const n=votes.filter(z=>gap(pt,z)<.37*r).length;
+      if(n>count){count=n;v=pt}
+     }
+    }
+    if(!v)continue;
+    const count=agree.filter(u=>trusted(u.q[j])&&gap(u.q[j],v)<.43*r).length;
     const weak=count<2&&(!trusted(old[j])||gap(old[j],v)>.43*r);
     const joint={...v,h:v.h||weak};
     if(j>=4&&j<=7||j>=10){
@@ -160,6 +208,18 @@ const Jump=(()=>{
   // Discard the old switched pose when no matching body was found.
   for(let f=plant;f<=land;f++)if(!fixed[f]){
    const b=P(a,f)[0];fixed[f]=b?{0:b}:{};
+  }
+  // Short dropouts get dotted, unmeasured joints only. Require valid
+  // endpoints, continuous identity and a plausible local limb length.
+  for(let f=plant+1;f<land;f++){
+   const p=fixed[f],prev=fixed[f-1],next=fixed[f+1];
+   if(!p?.[1]||!next?.[1]||!prev?.[1]||gap(prev[1],next[1])>1.4*r)continue;
+   for(const j of [4,5,6,7,10,11,12,13]){
+    if(p[j]||!trusted(prev[j])||!trusted(next[j])||!p[j-2]||
+       j<=7&&Math.abs(f-hit)<=.085*fps||gap(prev[j],next[j])>.88*r)continue;
+    const pt={x:(prev[j].x+next[j].x)/2,y:(prev[j].y+next[j].y)/2,a:true,h:true,filled:true};
+    if(gap(pt,p[j-2])<1.9*r&&gap(pt,p[j-2])>.23*r)p[j]=pt;
+   }
   }
   for(const [f,p] of Object.entries(fixed)){
    a.data.points[f]=p;

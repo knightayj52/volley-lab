@@ -127,7 +127,7 @@ const FilmSource=(()=>{
    const id=requestAnimationFrame(()=>{clearTimeout(timer);resolve()});
    const timer=setTimeout(()=>{cancelAnimationFrame(id);resolve()},100);
   });
-  async function capture(f){
+  async function capture(f,part=.5){
    if(!v)await start();
    check();
    const lo=sec(a,f),hi=f+1<a.n?sec(a,f+1):v.duration;
@@ -138,15 +138,29 @@ const FilmSource=(()=>{
    }
    if(v.requestVideoFrameCallback)handle=v.requestVideoFrameCallback(presented);
    try{
-    await moveTo({...a,v},f);
+    await moveTo({...a,v},f,part);
     await tick();
     if(!shown)await tick();
     check();
     if(v.seeking||v.readyState<2||v.currentTime<lo-.0001||v.currentTime>=hi)throw Error('sync');
-    c.drawImage(v,0,0,canvas.width,canvas.height);
-    probe.drawImage(canvas,0,0,tiny.width,tiny.height);
-    const pixels=probe.getImageData(0,0,tiny.width,tiny.height).data;
-    return {pixels,shown,same:prev&&pixels.every((x,i)=>prev[i]===x)};
+    // WebKit can report the requested media time one paint before
+    // drawImage sees the new pixels. Avoid baking a stale background
+    // into even a single frame of the replay. Bound waits for true stills.
+    for(let i=0;;i++){
+     c.drawImage(v,0,0,canvas.width,canvas.height);
+     probe.drawImage(canvas,0,0,tiny.width,tiny.height);
+     const pixels=probe.getImageData(0,0,tiny.width,tiny.height).data;
+     const same=prev&&pixels.every((x,j)=>prev[j]===x);
+     if(!same||i>=3)return {pixels,shown,same};
+     if(i===1&&prior!==f){
+      // A rounded keyframe seek may stick on the preceding picture.
+      // Seek inside the same sample again, without crossing its end.
+      const alternate={...a,v};
+      place(alternate,f,.78);
+      await moveTo(alternate,f,.78);
+     }
+     await tick();check();
+    }
    }finally{if(handle!=null)v.cancelVideoFrameCallback(handle)}
   }
   async function get(f){
@@ -154,6 +168,11 @@ const FilmSource=(()=>{
    let q;
    try{q=await capture(f)}catch(e){
     check();await start();q=await capture(f);
+   }
+   if(q.same&&!q.shown&&prior>=0&&!repeats){
+    // Near the end of a GOP the same decoder can keep serving its
+    // previous texture even after a second seek. Confirm in isolation.
+    await start();q=await capture(f,.7);
    }
    repeats=q.same?repeats+1:0;
    if(!q.same)since=f;
@@ -173,7 +192,7 @@ const FilmSource=(()=>{
   }
   return {get,close};
  }
- async function open(a,stage,check){
+ async function open(a,stage,check,directOnly=false){
   let reader,backup;
   if(window.VideoDecoder&&window.EncodedVideoChunk&&a.pts){
    try{
@@ -181,7 +200,9 @@ const FilmSource=(()=>{
     if(data&&(await VideoDecoder.isConfigSupported(data.config)).supported)reader=direct(a,data,check);
    }catch{/* Fall back to the native media pipeline. */}
   }
+  if(directOnly&&!reader)return null;
   return {
+   get direct(){return !!reader},
    async get(f){
     if(reader){
      try{return await reader.get(f)}catch{reader.close();reader=null;check()}
