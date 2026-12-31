@@ -48,7 +48,8 @@
   $('filmFocus').hidden=!choose;
   $('filmFocus').textContent=pin==null?'현재 장면을 해설 중심으로 선택':'선택 해제 · 자동으로 돌아가기';
   const missing=choose&&M(s)[4]==null&&s.data.auto?.proxy?.hit==null;
-  const desc=pin!=null?'직접 선택한 '+sec(s,pin).toFixed(2)+'초 전후를 느리게 보여드려요.':
+  const bodyOnly=missing&&(M(s)[2]!=null&&M(s)[5]!=null||s.data.auto?.proxy);
+  const desc=pin==null&&bodyOnly?'접촉 미확인 · 도약과 착지, 보이는 팔 동작을 느린 화면과 정지 해설로 보여드려요.':pin!=null?'직접 선택한 '+sec(s,pin).toFixed(2)+'초 전후를 느리게 보여드려요.':
    missing&&s.v.duration<=12?'타격 미확인 · 영상 전체를 0.25배속으로 다시 보여드려요.':
    missing?'타격 미확인 · 주요 구간을 느리게 보여드려요. 원하는 장면에서 아래 버튼으로 바꿀 수 있어요.':
    '일반 재생 → 0.25배속과 정지 해설 · 12초 초과 영상은 주요 구간만 저장합니다.';
@@ -113,16 +114,16 @@
  }
  function plan(a){
   const attack=isAttack(a.i),pin=attack?Replay.selected(a):null;
-  const partial=attack&&(pin!=null||M(a)[4]==null&&a.data.auto?.proxy?.hit==null);
+  const review=attack&&pin==null&&typeof attackReview==='function'?attackReview(a):null;
+  const partial=attack&&(pin!=null||!review&&M(a)[4]==null&&a.data.auto?.proxy?.hit==null);
   const focus=partial?Replay.focus(a):null;
-  const review=attack&&!partial?attackReview(a):null;
   const rows=partial?Replay.describe(a,focus):review?.rows||(!attack?tossRows(a):spike.map(([name,,tip],i)=>({name,tip,f:M(a)[i],detail:'장면별 연습 포인트',basis:'지정 시점'})));
-  if(review&&review.frames[3]==null&&review.frames[4]!=null&&rows[3].f!=null){
+  if(review&&!review.cues&&review.frames[3]==null&&review.frames[4]!=null&&rows[3].f!=null){
    rows[3]={...rows[3],f:Math.floor((rows[3].f+review.frames[4])/2),basis:'확인 구간 중간 프레임 · 팔 당기기 시점 미확인'};
   }
   const t=f=>sec(a,f),anchors=rows.filter(q=>q.f!=null).sort((x,y)=>x.f-y.f);
   const all=Object.keys(a.data.points).map(Number).sort((x,y)=>x-y);
-  const center=focus?.f??review?.frames[4]??M(a)[attack?4:2]??anchors[0]?.f??all[0]??a.f;
+  const center=focus?.f??review?.target??review?.frames[4]??M(a)[attack?4:2]??anchors[0]?.f??all[0]??a.f;
   const start=Math.max(0,Math.min(t(center)-1.6,t(anchors[0]?.f??center)-.35));
   const tail=review&&review.frames[4]!=null?Precision.pathOf(a).filter(p=>p.f>=center&&t(p.f)<=t(center)+3).at(-1)?.f:null;
   const end=Math.min(a.v.duration,Math.max(t(center)+1,t(anchors.at(-1)?.f??center)+.5,tail!=null?t(tail)+.18:0));
@@ -171,6 +172,25 @@
     crop={x:(l+r)/2,y:(u+d)/2,z:clamp(scale/Math.min(960/w,900/h),1,2.45)};
    }
   }
+  if(review?.cues){
+   // One camera for the action. Avoid punching in and out when a wrist,
+   // a ball or one foot leaves the track. Show the entire arc separately.
+   const pts=[],r=a.data.auto.scale,v=a.v;
+   const first=review.frames[0]??frame(a,Math.max(0,t(review.frames[2])-.65));
+   const last=frame(a,Math.min(a.v.duration,t(review.frames[5])+.25));
+   for(let f=first;f<=last;f++){
+    const p=P(a,f);
+    if(!p[1]&&!hip(p))continue;
+    for(const j of [1,2,3,4,5,6,7,8,9,12,13,14,15])if(p[j]&&!p[j].h)pts.push(p[j]);
+   }
+   if(review.hasHit&&P(a,center)[0])pts.push(P(a,center)[0]);
+   if(pts.length){
+    const x=pts.map(p=>p.x),y=pts.map(p=>p.y);
+    const l=Math.min(...x)-r,h=Math.max(...x)+r,u=Math.min(...y)-r,d=Math.max(...y)+.8*r;
+    const z=Math.min(960/(h-l),900/(d-u))/Math.min(960/v.videoWidth,900/v.videoHeight);
+    crop={x:(l+h)/2,y:(u+d)/2,z:clamp(z,1,4)};
+   }
+  }
   return {sequence,metrics,attack,review,o,anchors,focus,crop,lesson:review&&lesson(a,review)};
  }
  function paint(c,a,book,item,ratio,source){
@@ -202,19 +222,8 @@
    zoom=!!(slow||summary)&&!!book.crop;
   }
   if(review?.cues){
-   // During a jump fit both the incoming ball and the feet in a stable
-   // crop. Never pan to a bystander if a pose drops out.
-   const r=a.data.auto.scale,peak=review.frames[4],v=a.v;
-   const visible=slow||summary||item.wide;
-   zoom=!!visible;
-   const ball=P(a,peak)[0],t=P(a,review.frames[2]),l=P(a,review.frames[5]);
-   const extent=[t[12],t[13],l[12],l[13],P(a,f)[1],P(a,f)[0],hip(P(a,f)),ball].filter(Boolean);
-   if(item.wide||hold&&f===peak)extent.push(...Precision.pathOf(a));
-   const x=extent.map(q=>q.x),y=extent.map(q=>q.y);
-   const left=Math.min(...x)-1.8*r,right=Math.max(...x)+1.8*r;
-   const up=Math.min(...y)-1.35*r,down=Math.max(...y)+1.18*r;
-   const k=Math.min(960/(right-left),900/(down-up))/Math.min(960/v.videoWidth,900/v.videoHeight);
-   a.replayCrop=visible&&extent.length?{x:(left+right)/2,y:(up+down)/2,z:clamp(k,1,4)}:null;
+   zoom=!!(slow||summary)&&!!book.crop&&!item.wide;
+   a.replayCrop=zoom?book.crop:null;
   }
   if(C.width!==960||C.height!==h/7*10){C.width=960;C.height=h/7*10;}
   ctx.fillStyle='#06070a';ctx.fillRect(0,0,C.width,C.height);
@@ -243,24 +252,25 @@
   }
   if(review?.cues){
    const index=summary?book.lesson.focus:row?review.rows.indexOf(row):-1;
-   const [,,take,,hit,land]=review.frames;
-   const labels=['도약','타격 후보','착지'];
+   const [,,take,,contact,land]=review.frames,hit=review.target??contact;
+   const labels=[review.floor?'상승':'도약',review.hitTitle||'타격 후보',review.floor?'하강':'착지'];
    [take,hit,land].forEach((v,i)=>{
     const x=24+i*226,on=f===v||!summary&&f>v&&f<([hit,land,land+a.data.fps*.32][i]);
     rect(x,762,218,52,on?'#812847':'#232430');
     label(labels[i],x+10,795,20,on?white:muted,650,93);
-    label(sec(a,v).toFixed(2)+'초',x+108,796,24,on?white:ice,800,100);
+    label(i===1&&review.hitTitle==='공중 구간'?'미확인':sec(a,v).toFixed(2)+'초',x+108,796,24,on?white:ice,800,100);
    });
    const title=item.wide?'공이 꺾인 지점':summary?'다음 연습 · '+review.rows[index].name:index>=0?'0'+(index+1)+'  '+review.rows[index].name:'이번 공격';
    const cue=item.wide?['노란 선에서 분홍 선으로','방향 전환을 타격 후보로 표시했어요.','손과 공이 닿은 순간은 원본을 한 장씩 넘기며 확인하세요.']:index>=0?review.cues[index]:book.lesson.cue;
    label(title,28,852,24,accent,800,206);
    label(cue[0],243,852,27,white,750,445);
-   label(cue[1],28,891,23,muted,550,660);
+   label((index>=0&&!item.wide?review.rows[index].level+' · ':'')+cue[1],28,891,23,muted,550,660);
    rect(24,909,672,92,'#301a29');
    wrap(cue[2],944,25,white,2);
-   label('골반 높이 변화 (화면 px)',28,1030,18,ice);
-   label('체공 추정 '+(sec(a,land)-sec(a,take)).toFixed(2)+'초   /   도약 → 타격 '+(sec(a,hit)-sec(a,take)).toFixed(2)+'초',291,1030,18,white,650,399);
-   if(attackChart(a,review.frames))c.drawImage(G,25,1037,670,125);
+   label('골반 높이 변화',28,1030,18,ice);
+   label(review.intervals[0].join(' ')+'   /   '+(review.hasHit&&!review.slow?'도약 → 후보 '+(sec(a,hit)-sec(a,take)).toFixed(2)+'초':review.evidence),198,1030,18,white,650,488);
+   if(attackChart(a,review.frames,review))c.drawImage(G,25,1037,670,125);
+   else label('골반 추적이 끊겨 그래프를 생략했어요.',35,1106,23,muted);
    label('단일 카메라 추정 · 점선은 가림 추정 · 손과 공의 접촉은 미확인',28,1184,19,muted);
    return;
   }

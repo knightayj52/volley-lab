@@ -74,8 +74,8 @@ window.quickAnalyze=(()=>{
   const signals=[
    ['선수',zones?'가림 '+zones+'장':meta.frames<a.n*.8?'일부 놓침':meta.filled?'일부 보간':'자세 감지',!zones&&!meta.filled&&meta.frames>=a.n*.8],
    ['공',meta.balls?'경로 '+meta.balls+'장':'경로 미확인',!!meta.balls],
-   ['도약',alt?.shoe||meta.soles?'신발 추정':alt?'머리 추정':meta.lift?'발목·골반':review?'양발 추정':'미확인',!!review&&!meta.lift&&(!alt||alt.shoe)],
-   ['타격',meta.turn||alt?.hit!=null?'방향 변화':meta.near?'손목 근접':hit!=null?'손목 추정':'미확인',meta.near]
+   ['도약',review?.floor?'상승 구간':alt?.shoe||meta.soles?'신발 추정':alt?'머리 추정':meta.lift?'발목·골반':review?'양발 추정':'미확인',!!review&&!meta.lift&&(!alt||alt.shoe)],
+   ['타격',review?.hasHit===false?'접촉 미확인':meta.turn||alt?.hit!=null?'방향 변화':meta.near?'손목 근접':hit!=null?'손목 추정':'미확인',meta.near]
   ];
   for(const [name,note,good] of signals)summary.append(tag('span',name+' · '+note,good?'solid':'limited'));
   body.append(summary);
@@ -87,7 +87,7 @@ window.quickAnalyze=(()=>{
   if(review?.joints?.elbow)stat(review.joints.fit?'팔꿈치 · 윤곽 추정':'타격 팔꿈치 · 2D',review.joints.elbow);
   else if(!review)stat('팔꿈치 각도',m.elbow);
   if(review?.joints?.kneeNote?.includes('가림'))more('다리가 겹칠 때 몇 픽셀의 차이로 무릎 내각이 크게 달라집니다. 양쪽 수치로 좌우 불균형을 판단하지 마세요.','small');
-  stat('골반 상승폭',m.rise);
+  if(!String(m.rise).includes('px'))stat('골반 상승폭',m.rise);
   if(c.depth&&c.max!=null)stat('어깨 · 골반 각도 차이',c.max+'°');
   if(meta.near){stat('화면상 공 속도',r.speed);stat('비행각',r.angle)}
   if(t.jump!=null)stat('릴리스 → 도약',t.jump+' ms');
@@ -97,11 +97,11 @@ window.quickAnalyze=(()=>{
   jump('토스 후보',meta.set);jump('릴리스',a.data.release);jump('공 정점',a.data.apex);
   if(alt)jump('머리 정점',alt.peak);else jump('골반 정점',m.peak);
   if(!review)M(a).forEach((f,i)=>jump(i===4?'타격 후보':spike[i][0],f));
-  if(meta.descent!=null&&!meta.jump){
+  if(meta.descent!=null&&!meta.jump&&!review?.hasHit){
    jump(meta.bend!=null?'공 방향 전환 후보':'공 하강 구간 끝',meta.descent);
    line('공이 내려오는 경로를 찾았어요. '+(meta.bend!=null?'분홍 선은 방향 전환 후의 이동입니다. ':'')+'손과의 접촉은 확인되지 않았어요.','small');
   }
-  const moment=alt?.hit??hit??meta.descent??alt?.peak;
+  const moment=review?.target??alt?.hit??hit??meta.descent??alt?.peak;
   if(moment!=null){
    const replay=tag('button','▶ 공격 다시 보기 · 0.25×','primary');
    replay.onclick=()=>{
@@ -116,19 +116,19 @@ window.quickAnalyze=(()=>{
    strip.hidden=false;
    const {keep,positive,focus,cue}=lesson(a,review);
    panel.hidden=false;
-   panel.append(tag('small','MY SPIKE   /   오늘의 분석'));
+   panel.append(tag('small','MY SPIKE   /   '+(review.action||'오늘의 분석')));
    if(positive&&keep!==focus)panel.append(tag('div','유지할 점  ·  '+positive[0],'positive'));
    panel.append(tag('h2',cue[0]));
    if(review.cues){
     panel.append(tag('div',cue[1],'observed'));
     const timing=tag('div','','jumpTiming');
-    for(const [i,name] of [[2,'도약'],[4,'타격 후보'],[5,'착지']]){
+    for(const [i,name] of [[2,review.floor?'상승':'도약'],[4,review.hitTitle||'타격 후보'],[5,review.floor?'하강':'착지']]){
      const btn=tag('button',name);
-     btn.append(tag('b',review.rows[i].label));
-     btn.onclick=()=>{stop();selected=review.rows[i];seek(review.frames[i]);$('stage').scrollIntoView({block:'nearest'})};
+     btn.append(tag('b',i===4&&!review.hasHit&&review.hitTitle==='공중 구간'?'접촉 미확인':review.rows[i].label));
+     btn.onclick=()=>{stop();selected=review.rows[i];seek(review.rows[i].f);$('stage').scrollIntoView({block:'nearest'})};
      timing.append(btn);
     }
-    panel.append(timing,tag('small','체공 추정 '+review.intervals.at(-3)[1]+' · 공 방향 전환 기준 · 손 접촉 미확인'));
+    panel.append(timing,tag('small',review.intervals[0].join(' ')+' · '+review.evidence));
    }
    panel.append(tag('p',cue[2]));
    const tools=tag('div','','tools'),playCut=tag('button','▶ '+review.rows[focus].name+' 다시 보기','primary'),save=tag('button','해설 영상 만들기');
@@ -150,7 +150,7 @@ window.quickAnalyze=(()=>{
    panel.append(tag('small',alt?.shoe?'단일 카메라 추정 · 신발 기준 체공 약 '+(sec(a,alt.land)-sec(a,alt.take)).toFixed(2)+'초':alt?'단일 카메라 추정 · 발이 가려져 머리 높이를 기준으로 삼았어요.':'단일 카메라 추정치 · 점선은 가려진 관절입니다.'));
    if(meta.soles)panel.append(tag('small','신발 아래쪽과 바닥의 간격으로 도약과 착지를 추정했어요. 시간은 영상 재생 기준입니다.'));
    else if(meta.lift)panel.append(tag('small','발목과 골반을 함께 본 추정치입니다. 슬로모션 영상의 시간은 실제 경기 시간과 다릅니다.'));
-   if(!alt&&!meta.turn&&!meta.near&&hit!=null)line('공 접촉 미확인 · 손목 최고점 기준입니다.','small');
+   if(!review.cues&&!alt&&!meta.turn&&!meta.near&&hit!=null)line('공 접촉 미확인 · 손목 최고점 기준입니다.','small');
    line('내 동작 분석 · '+review.frames.filter(Number.isInteger).length+'개 시점 추정'+(review.frames[3]==null&&review.frames[4]!=null?' · 팔 당기기는 구간 표시':''),'h3');
    line('단계를 누르면 장면이 멈춥니다. 점선은 가림 추정입니다.','small');
    for(const [i,row] of review.rows.entries()){
@@ -162,7 +162,7 @@ window.quickAnalyze=(()=>{
     const short=tag('button',row.name);short.append(tag('span',row.label));short.disabled=b.disabled;short.onclick=b.onclick;
     strip.append(short);
     card.append(b,tag('b',title,'reviewFound'));
-    if(review.cues)card.append(tag('small',fact,'observed'));
+    if(review.cues)card.append(tag('small',row.level+' · '+fact,'observed'));
     card.append(tag('p',tip,'reviewTip'));
     const evidenceText=stageEvidence(a,review,i);
     if(evidenceText)card.append(tag('small',evidenceText,'observed'));
@@ -171,7 +171,8 @@ window.quickAnalyze=(()=>{
    }
   }
   body.append(links);body.append(evidence);
-  if(meta.jump)more('공 방향 변화와 발목·골반 경로를 연결한 추정입니다. 손 접촉과 발이 닿은 정확한 프레임은 다를 수 있어요.');
+  if(review?.cues)more(review.evidence+' · 몸통 길이는 화면 속 양 어깨 중점에서 골반 중점까지이며 실제 거리가 아닙니다.');
+  else if(meta.jump)more('공 방향 변화와 발목·골반 경로를 연결한 추정입니다. 손 접촉과 발이 닿은 정확한 프레임은 다를 수 있어요.');
   else if(meta.turn)line('공의 방향이 바뀐 지점을 표시했습니다. 가려진 손의 접촉과 타격 팔은 확인되지 않았습니다.','small');
   else if(hit!=null){
    line((a.data.hand===7?'오른팔':'왼팔')+' 기준 · '+(meta.near?'공과 손목이 가까워진 순간입니다. 실제 접촉은 영상에서 확인하세요.':'공 접촉을 확인하지 못해 손목 최고점을 타격 후보로 표시했습니다.'));
@@ -457,9 +458,16 @@ window.quickAnalyze=(()=>{
     });
     await Continuity.polish(draft,meta,target,background,small,async f=>{check();await scanAt(f);check()});
    }
+   // The identity guard deletes suspect joints. Keep the original detector
+   // candidates only as seeds for an independent, multi-scale pass.
+   const seeds=!toss&&target?frames.map(group=>group.map(q=>({...q,points:{...q.points}}))):[];
    if(identity&&!draft.data.track)Rally.protect(draft,meta,identity.spots,chosen.radius);
    if(!toss&&target){
     meta.scale=target.radius;
+    if(meta.frames<a.n*.52&&!meta.proxy){
+     status('선수 다시 찾는 중','선택한 장면의 앞뒤를 확대해 몸통과 팔다리 위치를 다시 봅니다.');
+     try{await Kinetics.reconnect(draft,meta,at,target,seeds,crop,async f=>{check();await scanAt(f);check()},identity?.spots)}catch(err){check();if(err.message!=='seek')throw err}
+    }
     Precision.append(draft,meta,balls.patches,target.radius);
     if(meta.lift||draft.data.zones){
      status('도약과 착지 다시 확인 중','신발과 바닥의 경계, 가려진 관절을 비교합니다.');
@@ -473,7 +481,17 @@ window.quickAnalyze=(()=>{
      await Jump.scan(draft,meta,target.radius,crop,async f=>{check();await scanAt(f);check()},v=>{progress.value=v});
     }catch(err){check();if(err.message!=='seek')throw err}
    }
-   const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.descent??meta.proxy?.peak??M(draft)[2]??meta.set??at;
+   if(!toss&&target&&!meta.proxy){
+    const seed=Kinetics.candidate(draft,meta,seeds,identity?.spots);
+    if(seed&&!meta.jump&&!meta.near&&(!meta.turn)&&(M(draft)[2]==null||seed.f<M(draft)[2]||seed.f>M(draft)[5])){
+     status('공과 별도로 점프 확인 중','도약 전후를 확대해 같은 선수의 발목과 골반을 비교합니다.',0);
+     try{
+      await Jump.scan(draft,meta,target.radius,crop,async f=>{check();await scanAt(f);check()},v=>{progress.value=v},seed);
+     }catch(err){check();if(err.message!=='seek')throw err}
+    }
+    Kinetics.finish(draft,meta,identity?.spots);
+   }
+   const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.bodyPeak??meta.descent??meta.proxy?.peak??M(draft)[2]??meta.set??at;
    // Do not discard completed measurements just because preview seeking failed.
    reader?.close();reader=null;
    try{await moveTo(a,resultFrame)}catch(err){
@@ -486,7 +504,7 @@ window.quickAnalyze=(()=>{
    a.loop=null;contactTarget=null;aiming=false;zoom=false;
    a.anchor={x:chosen.x,y:chosen.y,f:at};
    finalFrame=resultFrame;
-   if(!toss&&(meta.proxy||M(a)[4]!=null))zoom=true;
+   if(!toss&&(meta.proxy||M(a)[2]!=null||M(a)[4]!=null))zoom=true;
    preview=-1;showOverlays=true;
   }catch(e){
    const issue=e.message==='seek'?'영상 이동을 완료하지 못했습니다':e.message==='cancel'?'분석을 중단했습니다':e.message==='missing'?'선수를 찾지 못했습니다':stage==='model'?'분석 모델을 열지 못했습니다':'영상을 분석하지 못했습니다';
@@ -510,7 +528,7 @@ window.quickAnalyze=(()=>{
  $('autoReport').onclick=openReport;
  $('empty').addEventListener('click',e=>{if(simple&&!s.n&&!e.target.closest('button,label,input'))$('file').click()});
  document.body.classList.add('simple');render();
- return {open:a=>run(a),expert:()=>mode(false),simple:()=>simple,frames:a=>current?.clip===a?current.review?.frames:null,render,cue};
+ return {open:a=>run(a),expert:()=>mode(false),simple:()=>simple,review:a=>current?.clip===a?current.review:null,frames:a=>current?.clip===a?current.review?.frames:null,render,cue};
 })();
 draw();
 

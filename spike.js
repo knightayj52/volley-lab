@@ -177,13 +177,18 @@ $('dismissReview').onclick=()=>{reviewDraft=null;$('proposals').hidden=true};
 
 // Review anchors stay separate from measured marks, saved metrics and comparisons.
 function attackReview(a){
+ const r=measuredReview(a);
+ if(!r||typeof Kinetics==='undefined'||!a.data.auto.scale)return r;
+ return Kinetics.review(a,r);
+}
+function measuredReview(a){
  const meta=a.data.auto;
  if(!meta||!isAttack(a.i))return;
  const proxy=meta.proxy,marks=M(a),frames=spike.map((_,i)=>marks[i]??null);
  if(proxy)for(const [i,k] of [[2,'take'],[4,'hit'],[5,'land']])frames[i]??=proxy[k]??null;
  const take=frames[2],hit=frames[4],land=frames[5];
  if(take==null||land==null||take>=land)return;
- if(meta.jump&&meta.turn&&hit===meta.bend&&frames[1]!=null&&take<hit&&hit<land&&meta.jump.peak>=take&&meta.jump.peak<land)
+ if(typeof Kinetics==='undefined'&&meta.jump&&meta.turn&&hit===meta.bend&&frames[1]!=null&&take<hit&&hit<land&&meta.jump.peak>=take&&meta.jump.peak<land)
   return Jump.review(a,frames);
  const time=f=>sec(a,f),duration=(l,r)=>l!=null&&r!=null&&l<r?(time(r)-time(l)).toFixed(2)+'초':null;
 
@@ -559,6 +564,7 @@ function stageEvidence(a,r,i){
  const z=a.data.auto?.proxy,j=r.joints;
  if(i===1&&j.knee)return (j.kneeNote.includes('양쪽')?'양쪽 무릎 ':'무릎 ')+j.knee+(j.kneeNote.includes('가림')?' · 추정':' · 화면 각도');
  if(i===4&&j.elbow)return '팔꿈치 '+j.elbow+(j.fit?' · 윤곽 추정':' · 화면 각도');
+ if(r.floor&&(i===2||i===5))return '발이 가려져 지면 접촉 시점 미확인';
  if(a.data.auto.soles&&(i===2||i===5))return '신발 하단 · 바닥 기준 추정';
  if(a.data.auto.lift&&(i===2||i===5))return '발목 · 골반 기준 추정';
  if(z?.shoe&&(i===2||i===5))return '신발 기준 체공 약 '+(sec(a,z.land)-sec(a,z.take)).toFixed(2)+'초';

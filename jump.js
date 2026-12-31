@@ -4,21 +4,22 @@
 const Jump=(()=>{
  const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  const median=xs=>xs.filter(Number.isFinite).sort((a,b)=>a-b)[Math.floor(xs.filter(Number.isFinite).length/2)];
- async function scan(a,meta,r,crop,seek,progress){
-  const hit=meta.bend,ball=P(a,hit)[0],fps=a.data.fps;
-  if(!ball||M(a)[4]!=null||!(r>=10)||!(fps>=18&&fps<=100))return;
-  const lo=Math.max(0,hit-Math.round(fps*.74)),hi=Math.min(a.n-1,hit+Math.round(fps*.6));
+ async function scan(a,meta,r,crop,seek,progress,body=null){
+  const hit=body?.f??meta.bend,ball=P(a,hit)[0],fps=a.data.fps;
+  if(!body&&(!ball||M(a)[4]!=null)||!(r>=8)||!(fps>=8&&fps<=120))return;
+  const cx=body?.x??ball.x,cy=body?body.y+2*r:ball.y+3.6*r;
+  const lo=frame(a,Math.max(0,sec(a,hit)-.72)),hi=frame(a,sec(a,hit)+.615);
   const rows={};
   for(let f=lo;f<=hi;f++){
    await seek(f);
-   rows[f]=[[10.3,0],[7.7,1.8],[8.3,1.38]].map(([l,t])=>crop(ball.x,ball.y+3.6*r,l*r,t?{half:r*t}:false,true));
+   rows[f]=[[10.3,0],[7.7,1.8],[8.3,1.38]].map(([l,t])=>crop(cx,cy,l*r,t?{half:r*t}:false,true));
    progress((f-lo+1)/(hi-lo+1));
   }
-  return resolve(a,meta,r,rows);
+  return resolve(a,meta,r,rows,body);
  }
- function resolve(a,meta,r,rows){
-  const hit=meta.bend,ball=P(a,hit)[0],fps=a.data.fps;
-  if(!ball)return;
+ function resolve(a,meta,r,rows,body=null){
+  const hit=body?.f??meta.bend,ball=P(a,hit)[0],fps=a.data.fps;
+  if(!body&&!ball)return;
   const candidates={};
   for(const [key,lists] of Object.entries(rows)){
    const f=+key,p=P(a,f);
@@ -38,8 +39,8 @@ const Jump=(()=>{
    }
   }
   // Seek the overhead pose first, then follow the same torso both ways.
-  const loss=p=>gap(p.head,{x:ball.x,y:ball.y+r*1.58})/r+.33*Math.abs(p.height/r-5);
-  const seed=candidates[hit]?.filter(p=>p.head.y>ball.y+.63*r&&p.head.y<ball.y+3.25*r).sort((u,v)=>loss(u)-loss(v))[0];
+  const loss=p=>gap(p.head,body||{x:ball.x,y:ball.y+r*1.58})/r+.33*Math.abs(p.height/r-5);
+  const seed=candidates[hit]?.filter(p=>body||p.head.y>ball.y+.63*r&&p.head.y<ball.y+3.25*r).sort((u,v)=>loss(u)-loss(v))[0];
   if(!seed||loss(seed)>1.9)return;
   const track={[hit]:seed};
   for(const dir of [-1,1]){
@@ -64,14 +65,15 @@ const Jump=(()=>{
   const series=Object.values(track);
   const band=(lo,hi)=>series.filter(p=>sec(a,p.f)-sec(a,hit)>=lo&&sec(a,p.f)-sec(a,hit)<=hi);
   const before=band(-.51,-.32),after=band(.32,.52),mid=band(-.10,.10);
-  if([before,after,mid].some(group=>group.length<Math.max(3,fps*.095)))return;
+  if([before,after,mid].some(group=>group.length<Math.max(2,Math.floor(fps*.095))||sec(a,group.at(-1).f)-sec(a,group[0].f)<.045))return;
   // Anchor to the original selection. During a crossing, agreement in the
   // approach is more useful than the original (possibly switched) landing.
   const matched=series.filter(p=>{
    const q=P(a,p.f),v=hip(q);
    return trusted(q[1])&&trusted(v)&&gap(p.head,q[1])<.69*r&&gap(p.h,v)<.95*r;
   });
-  if(matched.length<fps*.21||!matched.some(p=>p.f<=hit))return;
+  if(matched.length<Math.max(3,fps*.19)||!matched.some(p=>p.f<=hit))return;
+  if(body&&(!series.some(p=>Math.abs(p.f-hit)<.22*fps&&[6,7].some(j=>trusted(p.q[j])&&p.q[j].y<p.head.y+.35*r))))return;
   const foot=v=>median(v.map(p=>p.ankle)),pelvis=v=>median(v.map(p=>p.h.y));
   const left=foot(before),right=foot(after),up=pelvis(mid),sole=foot(mid);
   if(Math.min(left,right)-sole<.43*r||Math.min(pelvis(before),pelvis(after))-up<.52*r||Math.abs(left-right)>1.35*r)return;
@@ -89,7 +91,16 @@ const Jump=(()=>{
     return dir<0?p.f+1:p.f;
    }
   };
-  const lift=edge(-1,left),land=edge(1,right);
+  const lift=edge(-1,left);
+  let land=edge(1,right);
+  // When ankles are obscured and the estimated floor moved up abruptly,
+  // wait for the head to return to the pre-jump band. Mark this as indirect.
+  let indirect=false;
+  if(body&&land!=null&&left-right>.65*r&&!trusted(track[land]?.q[12])&&!trusted(track[land]?.q[13])){
+   const ref=median(before.map(q=>q.head.y)),top=median(mid.map(q=>q.head.y));
+   const back=series.find(q=>q.f>=land&&q.head.y>=ref-.32*(ref-top));
+   if(back&&sec(a,back.f)-sec(a,land)<.2){land=back.f;indirect=true}
+  }
   const baseline=median(before.map(q=>q.head.y)),top=median(mid.map(q=>q.head.y));
   if(baseline-top<.46*r)return;
   const take=series.find(q=>q.f>=lift&&q.f<hit&&q.head.y<=baseline-.40*(baseline-top)&&
@@ -105,7 +116,7 @@ const Jump=(()=>{
    if(trusted(q)&&Math.abs(q.x-track[plant].head.x)>.9*r&&Math.abs(q.x-track[plant].head.x)<r*4){stride=f;break}
   }
   const outgoing=series.map(p=>p.f).find(f=>f>hit&&P(a,f)[0]);
-  const dir=Math.sign((P(a,outgoing)[0]?.x??ball.x)-ball.x);
+  const dir=body?Math.sign(seed.head.x-before[0].head.x):Math.sign((P(a,outgoing)[0]?.x??ball.x)-ball.x);
   const draws=[];
   for(const p of series){
    if(p.f<take||p.f>=hit-1||hit-p.f>.27*fps)continue;
@@ -117,7 +128,7 @@ const Jump=(()=>{
    }
   }
   const arm=draws.filter(q=>q.f>take&&draws.some(p=>p.j===q.j&&Math.abs(q.f-p.f)===1)).sort((a,b)=>b.score-a.score)[0];
-  const marks=[stride??null,plant,take,arm?.f??null,hit,land];
+  const marks=[stride??null,plant,take,arm?.f??null,body?null:hit,land];
   const side=arm?.j??a.data.hand;
   const fixed={};
   let recovered=0;
@@ -139,7 +150,7 @@ const Jump=(()=>{
     out[j]=joint;
    }
    // Don't connect a low wrist from a bystander to the ball.
-   if(Math.abs(f-hit)<=.085*fps){
+   if(!body&&Math.abs(f-hit)<=.085*fps){
     for(const j of [6,7])if(!out[j]||gap(out[j],ball)>1.28*r||out[j].y>=p.head.y){
      if(j===side||j===side-1&&out[j]?.h){delete out[j];delete out[j-2]}
     }
@@ -162,8 +173,9 @@ const Jump=(()=>{
     if(a.data.zones)delete a.data.zones[f];
    }
   }
-  meta.jump={peak,recovered};
-  meta.lift=true;meta.jumps=1;meta.turn=true;
+  if(body){if(indirect)meta.indirect=true;meta.bodyPeak=peak;delete meta.turn;meta.near=false;delete meta.soles}
+  else{meta.jump={peak,recovered};meta.turn=true}
+  meta.lift=true;meta.jumps=1;
   delete meta.isolated;delete meta.kneeBand;delete a.data.steps;
   a.data.hand=side;
   a.data.marks=marks;

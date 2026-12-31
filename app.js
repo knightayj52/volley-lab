@@ -164,17 +164,29 @@ function cleanOverlay(a,pt,X,W,overview,stage,full){
   // Do not highlight a low wrist as the striking hand on an unverified turn.
   const bend=a.data.auto.bend;
   const ambiguous=bend!=null&&hit==null&&Math.abs(f-bend)<=a.data.fps*.12;
-  const visible=i=>ambiguous&&i>=4&&i<=7?false:arm?i<=3||i===k||i===k-2:leg?i<=3||i>=8:true;
-  if(!arm)trace(hip,'#65e1d2',Math.max(0,f-lead),3);
+  // Keep the body readable when the wrist disappears. Show secondary
+  // limbs faintly, only when observed. Do not borrow a bystander's arm.
+  const primary=i=>i<=3||(arm?i===k||i===k-2:leg?i>=8:true);
+  const visible=i=>!(ambiguous&&i>=4&&i<=7)&&(primary(i)||trusted(p[i]));
+  if(stage===5&&take!=null&&land!=null&&f>=land&&sec(a,f)-sec(a,land)<.35&&!a.data.auto.indirect){
+   const start=hip(P(a,take)),end=hip(P(a,land)),r=a.data.auto.scale;
+   if(trusted(start)&&trusted(end)&&Math.abs(end.x-start.x)>r*.32){
+    const u=pt(start),v=pt(end);
+    line(ctx,{x:u.x,y:u.y-30},{x:u.x,y:v.y+30},white,2,true);
+    line(ctx,{x:u.x,y:v.y},v,green,4);
+    dot(ctx,{x:u.x,y:v.y},6,green);dot(ctx,v,7,green);
+   }
+  }
+  trace(hip,'#65e1d2',Math.max(0,f-lead),arm?2:3);
   if(!leg&&!ambiguous)trace(t=>t[k],pink,Math.max(0,f-Math.ceil(.15*a.data.fps)),2);
   for(const [i,j] of edges){
    if(!visible(i)||!visible(j))continue;
    const u=p[i],v=p[j];if(!u||!v)continue;
-   const color=(j===k||j===k-2)?pink:'#f4f5ff';
-   line(ctx,pt(u),pt(v),color,3,u.h||v.h);
+   const color=!primary(j)?'#c8e4f5aa':(j===k||j===k-2)?pink:'#f4f5ff';
+   line(ctx,pt(u),pt(v),color,primary(j)?3:2,u.h||v.h);
   }
   for(let i=1;i<=13;i++)if(visible(i)&&p[i]){
-   const u=pt(p[i]);dot(ctx,u,i===1?9:6,'#141726');dot(ctx,u,i===1?6:4,i===k||i===k-2?pink:i===8||i===9?green:white);
+   const u=pt(p[i]);if(!primary(i)){dot(ctx,u,3,'#d0e9ffbb');continue}dot(ctx,u,i===1?9:6,'#141726');dot(ctx,u,i===1?6:4,i===k||i===k-2?pink:i===8||i===9?green:white);
   }
   // Show the measured displacement in the current crop, even when it pans.
   if(stage===2&&alt&&a.data.track){

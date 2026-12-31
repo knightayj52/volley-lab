@@ -237,7 +237,11 @@ async function suite(engine){
  assert.deepEqual((await snap()).marks,result.marks);assert.equal((await snap()).release,4);
  await upload('two');await p.click('#abortAuto');await done();assert.match((await snap()).issue,/중단/);
  await upload('left',empty);await done();result=await snap();
- assert.equal(result.hand,6);assert(!result.meta.near&&result.meta.balls===0);assert.match(await p.innerText('#autoCard'),/손목 최고점/);
+ assert.equal(result.hand,6);assert(!result.meta.near&&result.meta.balls===0);assert.match(await p.innerText('#autoCard'),/접촉 미확인/);
+ assert(await p.evaluate(()=>{
+  const r=attackReview(s);
+  return r.rows.length===6&&!r.hasHit&&r.frames[4]===null&&r.intervals.length===1&&r.rows[4].name==='팔 뻗기';
+ }));
  await upload('none');await done();assert.match((await snap()).issue,/선수를 찾지/);
  await upload('error');await done();assert.match((await snap()).issue,/분석하지 못/);
  await p.evaluate(simulate,'one');await p.click('#autoRetry');await done();assert((await snap()).meta.near);

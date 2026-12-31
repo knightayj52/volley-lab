@@ -144,12 +144,12 @@ const Replay=(()=>{
   const rows=[];
   if(m.descent===f&&ball.length&&P(a,f)[0]){
    const first=ball[0].f;
-   rows.push({f:first,name:'공이 내려오는 구간',detail:time(first)+'부터 '+time(f)+'까지 공이 화면에서 약 '+Math.round(P(a,f)[0].y-ball[0].y)+'px 내려왔어요.',tip:'공이 내려올 때 마지막 두 걸음과 팔을 뒤로 보내는 시점을 비교하세요.'});
+   rows.push({f:first,name:'공이 내려오는 구간',detail:time(first)+'부터 '+time(f)+'까지 공이 내려왔어요. 손에 닿았는지는 확인하지 못했어요.',tip:'공이 내려올 때 마지막 두 걸음과 팔을 뒤로 보내는 시점을 비교하세요.'});
   }
   if(!focus.unknown){
    const turn=m.bend===f&&out.length&&P(a,f)[0];
    const end=out.at(-1);
-   const tip=turn?'노란 선과 분홍 선이 만나는 곳에서 공과 손의 간격을 확인하세요.':'앞뒤 프레임에서 손과 공이 가장 가까워지는 순간을 확인하세요.';
+   const tip=turn?'노란 선이 끝나는 장면 전후로 공과 손의 간격을 확인하세요.':'앞뒤 프레임에서 손과 공이 가장 가까워지는 순간을 확인하세요.';
    const detail=turn?'이후 '+(sec(a,end.f)-sec(a,f)).toFixed(2)+'초 동안 공이 화면 '+(end.x<P(a,f)[0].x?'왼쪽':'오른쪽')+'으로 이동했어요.':'이 장면의 손과 공 접촉은 확인하지 못했어요.';
    rows.push({f,name:focus.name,detail,tip});
   }
