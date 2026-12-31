@@ -155,5 +155,81 @@ const Replay=(()=>{
   }
   return rows;
  }
- return {recover,descent,pick,focus,describe,selected:a=>selections.get(a.data)};
+ // A fast turn can happen *between* samples. At low rates, continuing
+ // the descending branch by one sample can put the ball onto a face.
+ // Accept an early exit only with two separate moving patches above the
+ // player's head and a path that reaches an edge of the image.
+ function audit(a,m,patches,frames,r){
+  if(!patches||!m.balls||m.pinned||a.data.contact||!r)return;
+  const fps=a.data.fps,mark=a.data.marks,hit=mark[4]??m.proxy?.hit??m.bend;
+  const heads=f=>[P(a,f)[1],...(frames[f]||[]).map(q=>q.points[1])].filter(Boolean);
+  const onHead=(p,f)=>heads(f).some(h=>gap(h,p)<.89*r);
+  const at=f=>P(a,f)[0];
+  const suspect=f=>{
+   const b=at(f),h=P(a,f)[1];
+   return b&&h&&(gap(b,h)<1.03*r||b.y>h.y-.56*r);
+  };
+  let exit;
+  if(fps<24&&hit!=null&&at(hit-1)&&at(hit-2)&&suspect(hit)){
+   const b=at(hit-1),c=at(hit-2),head=P(a,hit)[1],w=a.v.videoWidth;
+   const fall=b.y-c.y;
+   if(fall>.48*r)for(const u of patches[hit]||[]){
+    if(u.contrast<.25||u.y>head.y-.92*r||onHead(u,hit))continue;
+    const dx=u.x-b.x,dy=u.y-b.y;
+    if(Math.abs(dx)<.68*r||Math.abs(dx)>3.5*r||dy<-.45*r||dy>1.1*fall)continue;
+    for(const v of patches[hit+1]||[]){
+     const vx=v.x-u.x,vy=v.y-u.y;
+     if(v.contrast<.19||onHead(v,hit+1)||Math.sign(vx)!==Math.sign(dx)||
+        Math.abs(vx)<1.05*r||Math.abs(vx)>5.6*r||Math.abs(vy)>.69*Math.abs(vx)||
+        (vx<0?v.x:w-v.x)>1.15*r)continue;
+     const t=1-dx/vx;
+     if(t<-.16||t>.94)continue;
+     const error=Math.abs(dy-t*fall-(1-t)*vy)/r;
+     if(error>.49)continue;
+     const score=u.contrast+v.contrast+.32*(u.gold+v.gold)-error-.1*Math.abs(vy/vx);
+     if(!exit||score>exit.score)exit={score,u,v};
+    }
+   }
+   if(exit){
+    for(let f=hit;f<Math.min(a.n,hit+Math.ceil(fps*.75));f++)if(at(f)?.a)delete P(a,f)[0];
+    for(const [k,p] of [exit.u,exit.v].entries())
+     (a.data.points[hit+k]??={})[0]={x:+p.x.toFixed(1),y:+p.y.toFixed(1),a:true,partial:true,h:true};
+   }
+  }
+  // Never bridge a head with a drawn line, or derive a contact from
+  // that observation. A manual correction is always left alone.
+  // A genuine ball can cross a face. Keep it only if the independently
+  // tracked path enters and exits on opposite sides of the head.
+  const crossing=new Set();
+  for(const k of Object.keys(a.data.points)){
+   const f=+k,p=at(f);
+   if(!p?.a||!onHead(p,f))continue;
+   for(let d=1;d<=Math.ceil(fps*.32);d++){
+    const l=at(f-d),u=at(f+d);
+    if(!l||!u||onHead(l,f-d)||onHead(u,f+d))continue;
+    const mid={x:(l.x+u.x)/2,y:(l.y+u.y)/2};
+    const curved=m.near&&Math.abs(mid.x-p.x)<.24*r&&mid.y>=p.y&&mid.y-p.y<1.18*r&&
+      Math.abs(l.x-u.x)>2*r&&Array.from({length:d*2},(_,i)=>at(f-d+i)).every((b,i)=>{
+       const v=at(f-d+i+1);
+       return v&&b&&(v.x-b.x)*Math.sign(u.x-l.x)>.04*r;
+      });
+    if(gap(l,u)>1.65*r&&(gap(p,mid)<.31*r||curved)&&
+      heads(f).some(h=>gap(h,p)<.89*r&&(l.x-h.x)*(u.x-h.x)+(l.y-h.y)*(u.y-h.y)<0)){
+     crossing.add(f);break;
+    }
+   }
+  }
+  for(const key of Object.keys(a.data.points)){
+   const f=+key,b=at(f);if(!b?.a||!onHead(b,f)||crossing.has(f))continue;
+   delete P(a,f)[0];
+   if(f===hit){
+    if(mark[4]===f)mark[4]=null;
+    if(m.proxy)m.proxy.hit=null;
+    if(m.jump)m.bodyPeak=m.jump.peak;
+    delete m.jump;delete m.bend;delete m.descent;delete m.turn;m.near=false;
+   }
+  }
+  m.balls=Object.values(a.data.points).filter(p=>p[0]).length;
+ }
+ return {audit,recover,descent,pick,focus,describe,selected:a=>selections.get(a.data)};
 })();

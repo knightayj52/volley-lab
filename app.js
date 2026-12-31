@@ -109,7 +109,7 @@ function ballTrail(a,pt,hit,full){
   }
  }
  if(hit!=null&&(full||a.f>=hit)&&P(a,hit)[0]){
-  const q=pt(P(a,hit)[0]);dot(ctx,q,11,ink);dot(ctx,q,7,gold);
+  const q=pt(P(a,hit)[0]);dot(ctx,q,11,ink);dot(ctx,q,7,P(a,hit)[0].h?'#ffad65':gold);
  }
  ctx.restore();
 }
@@ -207,7 +207,10 @@ function cleanOverlay(a,pt,X,W,overview,stage,full){
  }
  ballTrail(a,pt,hit??a.data.auto.bend,full);
  if(p[0]){
-  const q=pt(p[0]);ctx.strokeStyle=yellow;ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,overview?12:20,0,Math.PI*2);ctx.stroke();
+  const q=pt(p[0]),estimate=p[0].h;
+  ctx.save();ctx.strokeStyle=estimate?'#ffad65':hit!=null&&f>hit?'#ff658f':yellow;
+  if(estimate)ctx.setLineDash([6,5]);
+  ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,overview?12:20,0,Math.PI*2);ctx.stroke();ctx.restore();
   if(hit!=null&&f===hit&&!overview&&!a.data.auto.jump)tag(p[0],'타격 추정',yellow);
  }
  ctx.shadowBlur=0;

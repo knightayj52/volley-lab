@@ -1,5 +1,5 @@
 // Cache the public shell only. Never intercept Google, media, or OAuth requests.
-const version = 'volley-lab-v1-151';
+const version = 'volley-lab-v1-160';
 const files = ['','index.html','style.css','guide.js','film-source.js','film.js','ball-model.js','rally.js','replay.js','kinetics.js','jump.js','precision.js','pinpoint.js','auto-motion.js','auto.js','tracking.js','toss-scan.js','apple-touch-icon.png','maskable.png','app.js','device.js','vault.js','cloud.js','spike.js','motion.js','reports.js','chain.js','focus.js','studio.js','pose.js','icon.svg','icon-192.png','icon-512.png','manifest.webmanifest','setup.html','public-status.js','privacy.html'].map(x=>new URL(x,self.registration.scope).href);
 self.addEventListener('install', e=>e.waitUntil(caches.open(version).then(c=>c.addAll(files))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('volley-lab-v1-')&&k!==version).map(k=>caches.delete(k))))));

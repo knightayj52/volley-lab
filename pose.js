@@ -62,20 +62,24 @@ function attackChart(a,frames,review){
  const lo=Math.max(0,frame(a,sec(a,stride??take)-.12)),hi=Math.min(a.n-1,frame(a,sec(a,land)+.38));
  if(hi-lo>1800)return false;
  const series=[];
+ const radius=Math.max(1,Math.min(3,Math.round(a.data.fps*.06)));
  for(let f=lo;f<=hi;f++){
   const h=hip(P(a,f));if(!h)continue;
   const near=[];
-  for(let i=Math.max(lo,f-2);i<=Math.min(hi,f+2);i++){
-   const v=hip(P(a,i));if(v)near.push(v.y);
+  for(let i=Math.max(lo,f-radius);i<=Math.min(hi,f+radius);i++){
+   const v=hip(P(a,i));
+   if(v&&Math.abs(sec(a,i)-sec(a,f))<=.105&&(i===f||trusted(v)))near.push(v.y);
   }
-  series.push({f,y:near.sort((u,v)=>u-v)[near.length>>1],h:h.h});
+  near.sort((u,v)=>u-v);
+  series.push({f,y:near.length>=3?near[near.length>>1]:h.y,h:!trusted(h)});
+
  }
- const origin=series.find(q=>q.f===take);
+ const origin=series.find(q=>q.f===take)??series.find(q=>q.f>take&&sec(a,q.f)-sec(a,take)<.10);
  if(!origin||series.length<5)return false;
  const proxy=review?.floor||a.data.auto?.proxy&&!a.data.auto.proxy.shoe;
  $('graphHead').textContent='고관절 높이 변화';
  $('graphUnit').textContent=(proxy?'상승 시작':'도약')+' 기준 · 상대 높이';
- $('graphNote').textContent='5프레임 중앙값 · 점선은 추정 · 그래프를 누르면 해당 시점으로 이동합니다.';
+ $('graphNote').textContent='점선은 추정, 빈 구간은 추적 불가 · 그래프를 누르면 해당 시점으로 이동합니다.';
  gc.clearRect(0,0,1000,200);
  const x=f=>72+880*(sec(a,f)-sec(a,lo))/(sec(a,hi)-sec(a,lo));
  const top=Math.max(1,...series.map(q=>origin.y-q.y)),base=Math.min(0,...series.map(q=>origin.y-q.y));
@@ -87,8 +91,10 @@ function attackChart(a,frames,review){
  let last;
  for(const q of series){
   const u={x:x(q.f),y:y(q)};
-  if(last&&q.f-last.f===1)line(gc,last,u,q.f<=hit?'#76e6d5':'#c2c5dd',4,q.h||last.h);
-  last={...q,...u};
+  const dt=last?sec(a,q.f)-sec(a,last.f):Infinity;
+  if(last&&dt<=.16&&q.f-last.f<=3&&Math.abs(q.y-last.rawY)<(a.data.auto?.scale||Infinity)*(1+dt*9))
+   line(gc,last,u,q.f<=hit?'#76e6d5':'#c2c5dd',4,q.h||last.h||q.f-last.f>1);
+  last={...q,...u,rawY:q.y};
  }
  let prev=-100;
  for(const [f,title,col] of [[take,proxy?'상승':'도약',white],[hit,contact!=null?'타격 후보':review?.hitTitle||'공중',pink],[land,proxy?'하강':'착지',white]]){
@@ -166,7 +172,7 @@ $('pickPlayer').onclick=()=>{
 };
 $('overlays').onclick=()=>{if(!busy){showOverlays=!showOverlays;refreshAI();draw()}};
 $('cancelAI').onclick=()=>{abortPose=true;$('promptAI').textContent='분석을 중단하고 있습니다.'};
-function moveTo(a,f){
+function moveTo(a,f,part=.5){
  const v=a.v,{lo,hi}=frameWindow(a,f);
  if(!(hi>lo))return Promise.reject(Error('seek'));
  const ready=()=>!v.seeking&&v.readyState>=2&&v.currentTime>=lo-.0001&&v.currentTime<hi;
@@ -183,7 +189,7 @@ function moveTo(a,f){
    if(++attempts===6||attempts===20)seekPart(v.currentTime>=hi ? .2 : .8);
   },80);
   v.addEventListener('seeked',done);v.addEventListener('loadeddata',done);
-  seekPart(.5);
+  seekPart(part);
  })
 }
 $('estimate').onclick=async()=>{

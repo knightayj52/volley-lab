@@ -137,7 +137,7 @@
     const duration=(f<a.n-1?t(f+1):a.v.duration)-t(f);
     const row=anchors.findLast(q=>q.f<=f);
     sequence.push({f,ms:Math.max(1,Math.round(duration*(slow?4000:1000))),row:slow?row:null,slow});
-    if(slow)for(const q of anchors.filter(q=>q.f===f))sequence.push({f,ms:review?4800:q.tip?3600:2550,row:q,slow,hold:true});
+    if(slow)for(const q of anchors.filter(q=>q.f===f))sequence.push({f,ms:review?.cues?(q.f===center?1350:900):review?4800:q.tip?3600:2550,row:q,slow,hold:true});
    }
   }
   segment(a.v.duration<=12?0:left,a.v.duration<=12?a.v.duration:right,false);
@@ -145,11 +145,11 @@
   if(review&&review.frames[4]!=null){
    const f=review.frames[4];
    if(P(a,f)[0]&&[1,2,3].some(d=>P(a,f+d)[0])&&[1,2,3].some(d=>P(a,f-d)[0]))
-    sequence.push({f,ms:4200,wide:true,hold:true});
+    sequence.push({f,ms:review?.cues?1350:4200,wide:true,hold:true});
    const t0=t(f);
    segment(Math.max(left,t0-.66),Math.min(right,Math.max(t0+.55,tail!=null?t(tail)+.15:0)),false);
   }
-  if(!focus?.unknown)sequence.push({f:review?review.rows[lesson(a,review).focus].f:center,ms:review?5500:3400,summary:true,row:partial?anchors.at(-1):null});
+  if(!focus?.unknown)sequence.push({f:review?review.rows[lesson(a,review).focus].f:center,ms:review?.cues?2950:review?5500:3400,summary:true,row:partial?anchors.at(-1):null});
   if(sequence.length>4000)throw Error('long');
   const spanText=(i,j)=>span(a,i,j)?span(a,i,j).toFixed(2)+'초':'—';
   const o=attack?null:flight(a);
@@ -183,7 +183,12 @@
     if(!p[1]&&!hip(p))continue;
     for(const j of [1,2,3,4,5,6,7,8,9,12,13,14,15])if(p[j]&&!p[j].h)pts.push(p[j]);
    }
-   if(review.hasHit&&P(a,center)[0])pts.push(P(a,center)[0]);
+   // Include the incoming ball and its visible exit, even on a partial path.
+   // A very high toss is shown separately in the wide shot.
+   for(let f=first;f<=last;f++){
+    const b=P(a,f)[0],dt=t(f)-t(center);
+    if(b&&dt>=-.32&&dt<=.26)pts.push(b);
+   }
    if(pts.length){
     const x=pts.map(p=>p.x),y=pts.map(p=>p.y);
     const l=Math.min(...x)-r,h=Math.max(...x)+r,u=Math.min(...y)-r,d=Math.max(...y)+.8*r;
@@ -191,7 +196,21 @@
     crop={x:(l+h)/2,y:(u+d)/2,z:clamp(z,1,4)};
    }
   }
-  return {sequence,metrics,attack,review,o,anchors,focus,crop,lesson:review&&lesson(a,review)};
+  let detail;
+  if(review?.cues&&review.hasHit&&crop){
+   const r=a.data.auto.scale,pts=[];
+   for(let f=frame(a,Math.max(0,t(center)-.13));f<=frame(a,t(center)+.13);f++){
+    const p=P(a,f);
+    for(const id of [0,1,2,3,4,5,6,7,8,9])if(p[id])pts.push(p[id]);
+   }
+   if(pts.length>3){
+    const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);
+    const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+    const fit=Math.min(960/a.v.videoWidth,900/a.v.videoHeight);
+    detail={x:x+w/2,y:y+h/2,z:clamp(Math.min(960/(w+2*r),900/(h+2*r))/fit,1,5)};
+   }
+  }
+  return {sequence,metrics,attack,review,o,anchors,focus,crop,detail,lesson:review&&lesson(a,review)};
  }
  function paint(c,a,book,item,ratio,source){
   const accent='#ff97b4',ice='#78e4d1',muted='#bebfce',white='#fffafc';
@@ -223,11 +242,12 @@
   }
   if(review?.cues){
    zoom=!!(slow||summary)&&!!book.crop&&!item.wide;
-   a.replayCrop=zoom?book.crop:null;
+   const close=book.detail&&hold&&f===review.frames[4]&&!item.wide;
+   a.replayCrop=zoom?(close?book.detail:book.crop):null;
   }
   if(C.width!==960||C.height!==h/7*10){C.width=960;C.height=h/7*10;}
   ctx.fillStyle='#06070a';ctx.fillRect(0,0,C.width,C.height);
-  view(a,0,960,true,review?(summary?book.lesson.focus:row?review.rows.findIndex(q=>q.name===row.name):-1):null,item.wide||!!(book.focus&&(hold||summary))||!!(review?.cues&&hold&&f===review.frames[4]),source);
+  view(a,0,960,true,review?(summary?book.lesson.focus:row?review.rows.findIndex(q=>q.name===row.name):-1):null,item.wide||!!(book.focus&&(hold||summary)),source);
   c.drawImage(C,24,80,672,h);
   rect(24,bottom,672,5,'#392431');rect(24,bottom,672*ratio,5,accent);
   label(fmt(sec(a,f))+'   /   F'+(f+1),28,bottom+37,22,muted);
@@ -260,13 +280,13 @@
     label(labels[i],x+10,795,20,on?white:muted,650,93);
     label(i===1&&review.hitTitle==='공중 구간'?'미확인':sec(a,v).toFixed(2)+'초',x+108,796,24,on?white:ice,800,100);
    });
-   const title=item.wide?'공이 꺾인 지점':summary?'다음 연습 · '+review.rows[index].name:index>=0?'0'+(index+1)+'  '+review.rows[index].name:'이번 공격';
-   const cue=item.wide?['노란 선에서 분홍 선으로','방향 전환을 타격 후보로 표시했어요.','손과 공이 닿은 순간은 원본을 한 장씩 넘기며 확인하세요.']:index>=0?review.cues[index]:book.lesson.cue;
-   label(title,28,852,24,accent,800,206);
-   label(cue[0],243,852,27,white,750,445);
-   label((index>=0&&!item.wide?review.rows[index].level+' · ':'')+cue[1],28,891,23,muted,550,660);
+   const title=item.wide?'공 궤적':summary?'다음 연습 · '+review.rows[index].name:index>=0?'0'+(index+1)+'  '+review.rows[index].name:'이번 공격';
+   const cue=item.wide?['노랑은 타격 전, 분홍은 타격 후','점선은 추정 구간이에요.','공이 꺾이는 장면과 손을 뻗은 장면을 비교해 보세요.']:index>=0?review.cues[index]:book.lesson.cue;
+   label(title,28,852,26,accent,800,206);
+   label(cue[0],243,852,29,white,750,445);
+   label((index>=0&&!item.wide?review.rows[index].level+' · ':'')+cue[1],28,891,25,muted,550,660);
    rect(24,909,672,92,'#301a29');
-   wrap(cue[2],944,25,white,2);
+   wrap(cue[2],941,26,white,2);
    label('골반 높이 변화',28,1030,18,ice);
    label(review.intervals[0].join(' ')+'   /   '+(review.hasHit&&!review.slow?'도약 → 후보 '+(sec(a,hit)-sec(a,take)).toFixed(2)+'초':review.evidence),198,1030,18,white,650,488);
    if(attackChart(a,review.frames,review))c.drawImage(G,25,1037,670,125);
