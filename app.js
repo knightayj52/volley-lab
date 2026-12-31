@@ -439,37 +439,146 @@ let lens=vals('stts'),off=vals('ctts'),t=0,times=lens.map((v,i)=>{let x=t+(off[i
  return pts.map(x=>x-o);
 }}
 }pos+=n}}
-async function openVideo(file,restore=false){if(!file||busy)return;if(cmp())return say('먼저 개별 영상 탭을 선택하세요.');stop();let old=s,a=blank(idx),v=a.v;a.name=file.name;a.file=file;if(window.vault?.pending(old))return say("저장 대기 중입니다. 완료 후 열거나 자동 저장을 꺼 주세요.");if(old.n&&!confirm('현재 탭의 영상과 표시한 좌표를 교체할까요?'))return;
-let url=URL.createObjectURL(file);busy=true;try{
-// Set src once. A second synchronous load() can interrupt the first request.
-// Retry with a fresh element and URL before replacing the current clip.
-const readyFrame=ms=>new Promise((resolve,reject)=>{
- const done=ok=>{
-  clearTimeout(timer);v.onloadeddata=v.onerror=null;
-  if(ok&&Number.isFinite(v.duration)&&v.duration>0)resolve();else reject(Error('open'));
- };
- const timer=setTimeout(()=>done(false),ms);
- v.className='decodeSource';v.setAttribute('aria-hidden','true');
- v.onloadeddata=()=>done(true);v.onerror=()=>done(false);v.src=url;
-});
-try{await readyFrame(12000)}catch{
- v.removeAttribute('src');v.remove();URL.revokeObjectURL(url);
- v=a.v=blank(idx).v;
- // Small local clips can avoid another failing blob range request.
- // Keep the original File for analysis, saving and export.
- url=null;
- if(file.size<=12*1024*1024&&typeof FileReader!=='undefined'){
-  try{url=await new Promise((ok,no)=>{
-   const reader=new FileReader();
-   reader.onerror=reader.onabort=no;reader.onload=()=>ok(reader.result);
-   reader.readAsDataURL(file);
-  })}catch{}
- }
- if(!url)url=URL.createObjectURL(file);
- await readyFrame(12000);
+// Mount a muted inline preview above the fold while the main stage is hidden.
+// HAVE_CURRENT_DATA and a finite timeline matter more than any one event.
+function firstPicture(v,url,ms,signal){
+ return new Promise((resolve,reject)=>{
+  const events=['loadedmetadata','durationchange','loadeddata','canplay','playing','seeked','resize'];
+  let ended=false,nudged=false;
+  const since=performance.now();
+  const finish=reason=>{
+   if(ended)return;
+   ended=true;clearTimeout(limit);clearInterval(poll);
+   for(const name of events)v.removeEventListener(name,check);
+   v.removeEventListener('error',failed);signal.removeEventListener('abort',cancel);
+   v.pause();
+   if(reason)reject(Error(reason));else resolve();
+  };
+  const failed=()=>finish(({1:'interrupted',2:'read',3:'decode',4:'format'})[v.error?.code]||'read');
+  const cancel=()=>finish('cancel');
+  const check=()=>{
+   if(ended)return;
+   if(v.error)return failed();
+   if(v.readyState>=2&&v.videoWidth>0&&v.videoHeight>0&&Number.isFinite(v.duration)&&v.duration>0)return finish();
+   // Some mobile players stop after metadata when preload is restricted.
+   if(!nudged&&v.readyState===1&&performance.now()-since>550){
+    nudged=true;
+    try{v.play().catch(()=>{})}catch{}
+   }
+  };
+  const limit=setTimeout(()=>finish('timeout'),ms),poll=setInterval(check,120);
+  for(const name of events)v.addEventListener(name,check);
+  v.addEventListener('error',failed);signal.addEventListener('abort',cancel);
+  if(signal.aborted)return cancel();
+  try{if(v.src===url)v.load();else v.src=url;check()}catch{finish('read')}
+ });
 }
-a.pts=await timings(file,v.duration).catch(()=>null);if(a.pts)a.data.fps=+(a.pts.length/v.duration).toFixed(3);a.n=a.pts?.length||Math.round(v.duration*30);v.onseeked=()=>{if(s===a||cmp())draw()};if(old.file){old.v.remove();URL.revokeObjectURL(old.v.src)};document.getElementById('stage').prepend(v);s=clips[idx]=a;editHistory=[];preview=-1;aiming=false;$('edit').open=false;showOverlays=true;zoom=false;if(!restore&&window.quickAnalyze)setTimeout(()=>window.quickAnalyze.open(a),0);return a}catch{v.remove();URL.revokeObjectURL(url);say('영상을 재생할 수 없습니다. H.264 MP4 파일을 확인하세요.')}finally{busy=false;refresh()}}
-$('file').onchange=e=>{openVideo(e.target.files[0]);e.target.value=''};$('stage').ondragover=e=>e.preventDefault();$('stage').ondrop=e=>{e.preventDefault();openVideo(e.dataTransfer.files[0])};$('welcome').ondrop=$('stage').ondrop;$('welcome').ondragover=$('stage').ondragover;$('reuse').onclick=()=>{let a=(isAttack(idx)&&clips[idx===2?4:2].file?clips[idx===2?4:2]:clips.find(a=>a!==s&&a.file));if(a)openVideo(a.file);else say('다른 탭에 영상을 먼저 열어 주세요.')};
+function mediaWait(promise,signal,ms){
+ return new Promise((resolve,reject)=>{
+  const done=(ok,value)=>{clearTimeout(timer);signal.removeEventListener('abort',cancel);(ok?resolve:reject)(value)};
+  const timer=setTimeout(()=>done(false,Error('timeout')),ms),cancel=()=>done(false,Error('cancel'));
+  signal.addEventListener('abort',cancel);
+  promise.then(value=>done(true,value),()=>done(false,Error('read')));
+  if(signal.aborted)cancel();
+ });
+}
+async function mediaFallback(file,signal){
+ // Retry from an independent copy for short clips. Avoid base64 expansion
+ // or an unbounded allocation for larger recordings. Keep the original file.
+ const iso=/\.(mov|mp4|m4v)$/i.test(file.name)||/^video\/(quicktime|mp4|x-m4v)/i.test(file.type);
+ const mime=iso?'video/mp4':file.type;
+ if(file.size<=12*1024*1024&&typeof FileReader!=='undefined'){
+  const reader=new FileReader();
+  try{
+   return await mediaWait(new Promise((ok,no)=>{
+    reader.onerror=reader.onabort=no;reader.onload=()=>ok(reader.result);
+    reader.readAsDataURL(file.slice(0,file.size,mime));
+   }),signal,10000);
+  }finally{if(reader.readyState===1)reader.abort()}
+ }
+ if(file.size<=40*1024*1024){
+  const bytes=await mediaWait(file.arrayBuffer(),signal,15000);
+  return URL.createObjectURL(new Blob([bytes],{type:mime}));
+ }
+ await mediaWait(file.slice(0,1024).arrayBuffer(),signal,10000);
+ return URL.createObjectURL(file.slice(0,file.size,mime));
+}
+async function openVideo(file,restore=false){
+ if(!file)return;
+ if(busy)return say('다른 작업이 진행 중입니다. 작업이 끝난 뒤 영상을 선택해 주세요.');
+ if(cmp())return say('먼저 개별 영상 탭을 선택하세요.');
+ stop();
+ const old=s,a=blank(idx),box=$('mediaStatus'),note=$('mediaNote'),cancel=$('cancelOpen');
+ if(window.vault?.pending(old))return say('저장 대기 중입니다. 완료 후 열거나 자동 저장을 꺼 주세요.');
+ if(old.n&&!confirm('현재 탭의 영상과 표시한 좌표를 교체할까요?'))return;
+ const controller=new AbortController(),signal=controller.signal;
+ const tell=text=>{if(note)note.textContent=text;else say(text)};
+ let url,v=a.v;
+ const dispose=()=>{
+  v.pause();v.removeAttribute('src');v.remove();
+  if(url?.startsWith('blob:'))URL.revokeObjectURL(url);
+  url=null;
+ };
+ const attempt=async fallback=>{
+  if(fallback){dispose();v=a.v=blank(a.i).v}
+  v.className='decodeSource';v.setAttribute('aria-hidden','true');
+  v.defaultMuted=v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');
+  (box||$('stage')).prepend(v);
+  url=fallback?await mediaFallback(file,signal):URL.createObjectURL(file);
+  await firstPicture(v,url,12000,signal);
+ };
+ a.name=file.name;a.file=file;busy=true;
+ try{
+  if(box){box.hidden=false;box.classList.remove('failed')}
+  if(cancel){cancel.hidden=false;cancel.onclick=()=>controller.abort()}
+  tell('선택한 영상의 첫 화면을 여는 중입니다.');
+  if(!file.size)throw Error('empty');
+  try{await attempt(false)}catch(e){
+   if(signal.aborted)throw Error('cancel');
+   tell('첫 화면을 불러오지 못해 다른 방식으로 다시 열고 있습니다.');
+   try{await attempt(true)}catch(second){
+    if(signal.aborted)throw Error('cancel');
+    if(e.message==='decode'&&second.message==='format')throw e;
+    throw second;
+   }
+  }
+  tell('영상 길이와 프레임을 확인하는 중입니다.');
+  if(v.currentTime>.001)try{v.currentTime=0}catch{}
+  a.pts=await mediaWait(timings(file,v.duration),signal,10000).catch(()=>null);
+  if(signal.aborted)throw Error('cancel');
+  if(a.pts)a.data.fps=+(a.pts.length/v.duration).toFixed(3);
+  a.n=a.pts?.length||Math.max(1,Math.round(v.duration*30));
+  v.onseeked=()=>{if(s===a||cmp())draw()};
+  $('stage').prepend(v);
+  if(old.file){old.v.remove();if(old.v.src.startsWith('blob:'))URL.revokeObjectURL(old.v.src)}
+  s=clips[idx]=a;editHistory=[];preview=-1;aiming=false;$('edit').open=false;showOverlays=true;zoom=false;
+  if(box)box.hidden=true;
+  if(!restore&&window.quickAnalyze)setTimeout(()=>window.quickAnalyze.open(a),0);
+  return a;
+ }catch(e){
+  dispose();
+  if(signal.aborted){if(box)box.hidden=true;return}
+  const messages={
+   empty:'빈 파일이 전달됐습니다. 사진 앱에서 원본을 내려받은 뒤 다시 선택해 주세요.',
+   timeout:'첫 화면을 여는 데 시간이 오래 걸려 중단했습니다. 사진에서 영상을 끝까지 재생한 뒤 다시 선택해 주세요.',
+   read:'기기에서 영상 파일을 읽지 못했습니다. 파일 앱의 ‘나의 iPhone’에 저장한 사본을 선택해 주세요.',
+   interrupted:'영상 열기가 중단됐습니다. 앱을 화면에 둔 상태로 다시 선택해 주세요.',
+   decode:'영상 데이터를 재생하지 못했습니다. 원본이 재생되는지 확인한 뒤 H.264 MP4 사본을 시도해 주세요.',
+   format:'이 브라우저에서 영상 형식을 열지 못했습니다. 원본이 재생된다면 H.264 MP4 사본을 시도해 주세요.'
+  };
+  if(box)box.classList.add('failed');
+  tell(messages[e.message]||messages.read);
+  box?.scrollIntoView({block:'nearest'});
+ }finally{
+  if(cancel){cancel.hidden=true;cancel.onclick=null}
+  busy=false;refresh();
+ }
+}
+// Keep the chosen File alive while the browser reads it. Clear the
+// control on the next pick so the same clip can be selected again.
+$('file').onclick=e=>{e.currentTarget.value=''};
+$('file').onchange=e=>openVideo(e.target.files[0]);
+$('stage').ondragover=e=>e.preventDefault();$('stage').ondrop=e=>{e.preventDefault();openVideo(e.dataTransfer.files[0])};$('welcome').ondrop=$('stage').ondrop;$('welcome').ondragover=$('stage').ondragover;$('reuse').onclick=()=>{let a=(isAttack(idx)&&clips[idx===2?4:2].file?clips[idx===2?4:2]:clips.find(a=>a!==s&&a.file));if(a)openVideo(a.file);else say('다른 탭에 영상을 먼저 열어 주세요.')};
 $('fps').onchange=()=>{if(busy||!s.n||s.pts)return;let fps=+$('fps').value;if(fps<1||fps>240)return refresh();if((M(s).length||s.data.release!=null||s.data.apex!=null||Object.keys(s.data.points).length)&&!confirm('FPS를 변경하면 시점과 추적점이 초기화됩니다. 계속할까요?'))return refresh();s.loop=null;for(const k of ["spin","contact","steps","hands","radius","release","apex"])delete s.data[k];s.anchor=null;s.data.confirmed=false;s.data.fps=fps;s.data.marks=[];s.data.points={};editHistory=[];s.n=Math.round(s.v.duration*fps);s.f=frame(s,s.v.currentTime);refresh()};
 $('hand').onchange=()=>{if(busy)return;checkpoint();delete s.data.hands;s.data.hand=+$('hand').value;refresh()};
 [...joints,...refs.map((x,i)=>(i+1)+' · '+x)].forEach((x,i)=>$('point').add(new Option(x,i)));

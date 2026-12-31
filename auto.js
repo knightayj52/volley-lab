@@ -228,12 +228,11 @@ window.quickAnalyze=(()=>{
   $('scanFrame').hidden=true;
   // Reuse the already loaded local blob, including for Drive files.
   async function reloadSource(){
-    await new Promise((resolve,reject)=>{
-     const clear=()=>{clearTimeout(t);v.removeEventListener('loadeddata',done)};
-     const done=()=>{clear();resolve()};
-     const t=setTimeout(()=>{clear();reject(Error('seek'))},12000);
-     v.addEventListener('loadeddata',done);v.load();
-    });
+    const controller=new AbortController();
+    task.abort=()=>controller.abort();
+    try{await firstPicture(v,v.src,12000,controller.signal)}
+    catch{check();throw Error('seek')}
+    finally{task.abort=null}
   }
   let reader,picture=v;
   const skipped=new Set();
@@ -281,7 +280,9 @@ window.quickAnalyze=(()=>{
    if(retry){
     status('같은 영상에서 다시 분석 중','처음부터 전체 구간을 확인합니다.');
     // WebKit can keep serving the last image after an ended video seeks back.
-    if(v.src.startsWith('blob:')){await reloadSource();check()}
+    if(a.file&&a.pts&&window.VideoDecoder&&window.EncodedVideoChunk){
+     reader=await FilmSource.open(a,$('stage'),check);check();
+    }else if(v.src.startsWith('blob:')||v.src.startsWith('data:')){await reloadSource();check()}
     await scanAt(0);check();
    }
    const w=v.videoWidth,h=v.videoHeight;
@@ -348,6 +349,12 @@ window.quickAnalyze=(()=>{
     const score=options.length*25+options.reduce((n,p)=>n+quality(p),0);
     if(score>rank){at=f;group=options;rank=score}
    }
+   // A seek can finish without changing the displayed pixels. Re-read
+   // the action independently when all the time-separated probes match.
+   if(!reader&&background.length>2&&a.file&&a.pts&&window.VideoDecoder&&window.EncodedVideoChunk&&
+      background.slice(1).every(pixels=>pixels.every((n,i)=>n===background[0][i]))){
+    reader=await FilmSource.open(a,$('stage'),check);check();
+   }
    if(group.length>1){
     await scanAt(at);check();
     chosen=await choose(group,v,task,picture);check();
@@ -355,9 +362,14 @@ window.quickAnalyze=(()=>{
    }
    const detect=AutoMotion.detector(W,H,small.k,background);
    const target=chosen||group[0];
+   const focus=tiled&&target&&target.radius<Math.max(w,h)*.105;
+   // The player can be suspended while the athlete picker is open.
+   // For a forward scan, restart from the sample table after the choice.
+   if(chosen&&!focus&&!reader&&a.file&&a.pts&&window.VideoDecoder&&window.EncodedVideoChunk){
+    reader=await FilmSource.open(a,$('stage'),check);check();
+   }
    const motion=!toss&&target?Rally.stream(W,H,small.k,target.radius,a.data.fps):null;
    const identity=!toss&&target?Rally.lock(target,small.k):null;
-   const focus=tiled&&target&&target.radius<Math.max(w,h)*.105;
    // Follow away from the chosen frame in each direction. Keep coordinates in source space.
    const order=Array.from({length:a.n},(_,i)=>!focus?i:i<a.n-at?at+i:a.n-1-i);
    const trace={};let tracker;

@@ -324,3 +324,8 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 .jumpTiming button{color:#e6d3dc;font-size:14px;padding:9px 2px;border-radius:12px;background:#271e29}
 .jumpTiming b{display:block;font-size:18px;color:#fff;margin-top:4px;font-variant-numeric:tabular-nums}
 .jumpTiming button:nth-child(2){background:#69203c;border-color:#b4476a}
+#mediaStatus{display:flex;align-items:center;gap:12px;margin:10px auto;padding:12px;max-width:540px;background:#211d28;border:1px solid #683148;border-radius:12px;line-height:1.6;font-size:14px;word-break:keep-all}
+#mediaStatus.failed{color:#ffd4dc}
+#mediaStatus video.decodeSource{width:54px;height:62px;object-fit:contain;background:#101117;border-radius:6px;position:static;flex:none}
+#mediaNote{flex:1}
+#cancelOpen{min-height:44px}

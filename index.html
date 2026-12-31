@@ -7,7 +7,7 @@
 
 <main>
 <header>
- <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v1.5</small></div>
+ <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v1.5.1</small></div>
  <div class="actions"><button id="guide">▶ 사용법</button><button id="settings" aria-label="Google 연결 설정">연결 설정</button>
  <button id="login"><span class="googleMark">G</span> Google 로그인</button></div>
 </header>
@@ -21,6 +21,7 @@
 <p>영상 한 편으로 동작을 천천히 보고<br>다음 연습에서 바꿀 한 가지를 찾아보세요.</p>
 </div><div class="row titlebar"><div><span class="tag">MOTION ANALYSIS</span><h1>배구 자세 분석</h1></div><span class="sp"></span>
 <div class="row" id="sources"><label class="btn primary">＋ 내 영상 선택<input type="file" id="file" accept="video/*,.mov,.mp4"></label><button id="drive">Drive에서 열기</button></div></div>
+<div id="mediaStatus" role="status" hidden><span id="mediaNote"></span><button type="button" id="cancelOpen">취소</button></div>
 <div id="firstTip">로그인 없이 바로 분석할 수 있어요.<br>여러 명이 보이면 내 번호만 눌러 주세요.</div>
 <div id="cloudProgress" hidden role="status"></div>
 <div class="box" id="vaultBar" hidden>
