@@ -396,7 +396,7 @@ $('zoom').textContent=zoom&&!cmp()&&!cameraCenter(s)?'확대 대기 · 추적 �
 $('hint').textContent=busy?'추적 중 · 완료 후 자동 추정 위치를 확인하세요.':!cmp()&&s.n?(zoom&&!hip(P(s,s.f))&&!P(s,s.f)[1]&&!P(s,s.f)[8]&&!P(s,s.f)[9]?'이 프레임에 머리나 고관절을 표시하면 확대됩니다.':$('edit').open?'화면에서 '+$('point').selectedOptions[0].textContent+' 위치를 찍으세요.':''):'';
 if(contactMode())$('hint').textContent='손과 공이 맞닿은 곳을 눌러 접촉점을 기록하세요.';
 if(!cmp()){let i=preview>=0?preview:Math.max(0,phaseAt(s));Array.from($('phases').children).forEach((x,j)=>x.classList.toggle('active',j===i));$('coachTitle').textContent=modes()[i][0]+' · 일반 코칭';$('coachText').textContent=modes()[i][2]}if(!window.quickAnalyze?.simple()||s.data.auto&&!busy)graph()}
-function refresh(){window.ballCorrection?.render();window.updatePair?.();window.quickAnalyze?.render();window.filmUI?.();window.vault?.change();if(typeof refreshAI==='function')refreshAI();stats();phases();draw();$('fps').value=s.data.fps;$('hand').value=s.data.hand;$('fps').disabled=!!s.pts;$('fpsNote').textContent=s.pts?'영상의 프레임별 표시 시각을 사용합니다.':'고정 프레임 간격으로 추정합니다. 영상 속성에 표시된 FPS를 확인하세요.'}
+function refresh(){window.ballCorrection?.render();window.updatePair?.();window.quickAnalyze?.render();window.filmUI?.();if(typeof refreshAI==='function')refreshAI();stats();phases();draw();$('fps').value=s.data.fps;$('hand').value=s.data.hand;$('fps').disabled=!!s.pts;$('fpsNote').textContent=s.pts?'영상의 프레임별 표시 시각을 사용합니다.':'고정 프레임 간격으로 추정합니다. 영상 속성에 표시된 FPS를 확인하세요.'}
 function frameWindow(a,f){
  const lo=sec(a,f),end=a.v.duration;
  const hi=f<a.n-1?Math.min(end,sec(a,f+1)):end;
@@ -512,7 +512,6 @@ async function openVideo(file,restore=false){
  if(cmp())return say('먼저 개별 영상 탭을 선택하세요.');
  stop();
  const old=s,a=blank(idx),box=$('mediaStatus'),note=$('mediaNote'),cancel=$('cancelOpen');
- if(window.vault?.pending(old))return say('저장 대기 중입니다. 완료 후 열거나 자동 저장을 꺼 주세요.');
  if(old.n&&!confirm('현재 탭의 영상과 표시한 좌표를 교체할까요?'))return;
  const controller=new AbortController(),signal=controller.signal;
  const tell=text=>{if(note)note.textContent=text;else say(text)};
@@ -587,7 +586,7 @@ $('hand').onchange=()=>{if(busy)return;checkpoint();delete s.data.hands;s.data.h
 [...joints,...refs.map((x,i)=>(i+1)+' · '+x)].forEach((x,i)=>$('point').add(new Option(x,i)));
 function help(){let i=+$('point').value;$('occluded').disabled=i>=14;$('help').textContent=i>=14?'안테나 교차점 → 안테나 끝 → 네트 상단에서 안쪽 1 m 순으로 찍으세요. 스파이크는 선수 발밑 바닥도 찍으세요.':'정지한 화면에 위치를 표시하고 추적하세요. 10프레임 추적은 현재 지정된 점을 영상 패턴으로 찾습니다. 가림은 직접 체크하고, 오차가 있으면 같은 점을 다시 찍으세요.';draw()}
 $('point').onchange=help;$('edit').ontoggle=help;
-function setPoint(q){if(!s.n||busy||cmp())return;stop();showOverlays=true;let i=+$('point').value;checkpoint();if(i>=14){s.data.ref[i-14]=q;s.data.confirmed=false;}else{let p=s.data.points[s.f]??={};if(q){q.h=$('occluded').checked;p[i]=q}else delete p[i];if(s.data.hands&&[s.data.hand,s.data.hand-2].includes(i))delete s.data.hands[s.f]}
+function setPoint(q){if(!s.n||busy||cmp())return;stop();showOverlays=true;let i=+$('point').value;checkpoint();if(i<14&&s.data.auto)delete s.data.auto.proof;if(i>=14){s.data.ref[i-14]=q;s.data.confirmed=false;}else{let p=s.data.points[s.f]??={};if(q){q.h=$('occluded').checked;p[i]=q}else delete p[i];if(s.data.hands&&[s.data.hand,s.data.hand-2].includes(i))delete s.data.hands[s.f]}
 if(q&&((i>=14&&i<17)||($('auto').checked&&i>=1&&i<13)))$('point').value=i+1;$('occluded').checked=false;help();refresh()}
 let goalClip;
 $('pixelTarget').onclick=()=>{

@@ -137,7 +137,7 @@
     const duration=(f<a.n-1?t(f+1):a.v.duration)-t(f);
     const row=anchors.findLast(q=>q.f<=f);
     sequence.push({f,ms:Math.max(1,Math.round(duration*(slow?4000:1000))),row:slow?row:null,slow});
-    if(slow)for(const q of anchors.filter(q=>q.f===f))sequence.push({f,ms:review?.cues?(q.f===center?1350:900):review?4800:q.tip?3600:2550,row:q,slow,hold:true});
+    if(slow)for(const q of anchors.filter(q=>q.f===f))sequence.push({f,ms:review?.cues?(q.f===center?2250:1800):review?4800:q.tip?3600:2550,row:q,slow,hold:true});
    }
   }
   segment(a.v.duration<=12?0:left,a.v.duration<=12?a.v.duration:right,false);

@@ -179,7 +179,8 @@ $('dismissReview').onclick=()=>{reviewDraft=null;$('proposals').hidden=true};
 function attackReview(a){
  const r=measuredReview(a);
  if(!r||typeof Kinetics==='undefined'||!a.data.auto.scale)return r;
- return Kinetics.review(a,r);
+ const v=Kinetics.review(a,r);
+ return typeof Evidence==='undefined'?v:Evidence.describe(a,v);
 }
 function measuredReview(a){
  const meta=a.data.auto;

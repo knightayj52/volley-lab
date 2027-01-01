@@ -329,3 +329,5 @@ video.decodeSource{display:block;top:0;left:0;pointer-events:none}
 #mediaStatus video.decodeSource{width:54px;height:62px;object-fit:contain;background:#101117;border-radius:6px;position:static;flex:none}
 #mediaNote{flex:1}
 #cancelOpen{min-height:44px}
+
+.simple #sources{grid-template-columns:1fr}.simple .jumpTiming+.tools button{flex:1;padding:9px 3px;font-size:13px}.simple #takeaway .evidence p{font-size:14px;line-height:1.6}
