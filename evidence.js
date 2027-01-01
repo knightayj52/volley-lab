@@ -3,7 +3,7 @@ const Evidence=(()=>{
  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  const med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
  const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
- async function samples(a,frames,seek,image,check,progress){
+ async function samples(a,frames,seek,image,check,progress,tiles){
   const [,plant,take,,hit,land]=frames,r=a.data.auto.scale;
   if(!r||take==null||land==null||plant==null)return {};
   const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -20,6 +20,7 @@ const Evidence=(()=>{
    for(const f of [...wanted].sort((a,b)=>a-b)){
     check();const p=P(a,f),head=p[1],pel=hip(p);if(!head||!pel)continue;
     await seek(f);check();const src=image(),rows=raw[f]=[];
+    if(tiles&&hit!=null&&Math.abs(f-hit)<=3)tiles[f]=Contact.capture(src,head,r);
     const center=midpoint(head,pel);
     for(const [zoom,offset,mirror,trim] of [[10.5,.65,0,0],[8.8,.4,1,0],[9.5,.5,0,2.1]]){
      const size=r*zoom,left=center.x-size/2,top=center.y+offset*r-size/2;
@@ -82,10 +83,27 @@ const Evidence=(()=>{
    const x=u.world[0]-v.world[0],z=u.world[2]-v.world[2];
    return Math.hypot(x,z)>(i===2?.17:.1)?[Math.atan2(z,x)*deg]:[];
   });
-  const cluster=read(f).map(a=>read(f).filter(b=>Math.abs(wrap(a-b))<=15).map(b=>a+wrap(b-a))).sort((a,b)=>b.length-a.length)[0];
-  if(!cluster||cluster.length<2)return;
-  const yaw=med(cluster);
-  if([...read(f-1),...read(f+1)].some(x=>Math.abs(wrap(yaw-x))<20))return yaw;
+  // Compare directions on the circle. Each frame contributes at most
+  // one vote, regardless of how many crops survived on that frame.
+  const group=t=>{
+   const vals=read(t);
+   const c=vals.map(a=>vals.filter(b=>Math.abs(wrap(a-b))<=16).map(b=>a+wrap(b-a)))
+    .sort((a,b)=>b.length-a.length)[0];
+   if(c&&c.length>=2)return c.reduce((s,x)=>s+x,0)/c.length;
+   if(vals.length===1)return vals[0];
+  };
+  const center=group(f);
+  if(!Number.isFinite(center))return;
+  const near=[group(f-1),group(f+1)].filter(Number.isFinite)
+   .map(v=>wrap(v-center)).filter(d=>Math.abs(d)<=20);
+  if(!near.length)return;
+  if(read(f).length===1&&near.length<2){
+   // Missing a neighbour: require the second ring on both sides to agree.
+   const outer=[group(f-2),group(f+2)].map(x=>wrap(x-center));
+   if(!outer.every(d=>Math.abs(d)<=18))return;
+   near.push(...outer);
+  }
+  return center+near.reduce((s,x)=>s+x,0)/(2+near.length);
  }
  // Only bridge one missing frame immediately after a measured direction change.
  // Require motion against BOTH neighbours, limited to the outgoing corridor.
@@ -114,13 +132,14 @@ const Evidence=(()=>{
   if(dist(p,face)<.78*r||dist(p,back)>r*.82||dist(p,v)>2*r||dist(p,u)>2*r||p.x<0||p.y<0||p.x>=a.v.videoWidth||p.y>=a.v.videoHeight)return;
   return p;
  }
- function assess(a,frames,raw){
+ function assess(a,frames,raw,strike){
   const [,plant,take,,hit,land]=frames,r=a.data.auto.scale,k=a.data.hand;
   const legs=f=>[10,11].map(j=>joint(raw,f,j,r)).filter(Boolean);
   const proof={frames:frames.slice(),hand:k,knees:legs(plant),landing:legs(land)};
   if(hit==null)return proof;
   const b=P(a,hit)[0];
-  if(b&&!b.h){
+  if(strike)proof.strike=strike;
+  if(b&&(!b.h||b.filled&&strike?.hand)){
    // A non-imputed first pass can corroborate a crop. Never count a fitted wrist.
    const arm={};
    for(const i of [k-4,k-2,k]){
@@ -142,15 +161,33 @@ const Evidence=(()=>{
    const p=await bridge(a,f+1,seek,image);
    check();if(p){(a.data.points[f+1]??={})[0]=p;m.filled=(m.filled||0)+1}
   }
-  const raw=await samples(a,v.frames,seek,image,check,progress);
-  check();m.proof=assess(a,v.frames,raw);
+  const tiles={},raw=await samples(a,v.frames,seek,image,check,progress,tiles);
+  check();
+  const strike=Contact.inspect(a,v.frames,raw,tiles),frames=v.frames.slice();
+  if(strike)frames[4]=strike.hit;
+  const proof=assess(a,frames,raw,strike);
+  // Commit timing and evidence together, and only on the automatic draft.
+  if(strike&&strike.hit!==f){
+   if(a.data.marks[4]===f)a.data.marks[4]=strike.hit;
+   if(m.proxy?.hit===f)m.proxy.hit=strike.hit;
+   if(m.bend===f)m.bend=strike.hit;
+   if(m.descent===f)m.descent=strike.hit;
+  }
+  m.proof=proof;
  }
  function valid(z,n){
   const row=(a,j)=>Array.isArray(a)&&a.length===3&&j.includes(a[0])&&Number.isInteger(a[1])&&a[1]>=25&&a[1]<=180&&[2,3,4].includes(a[2]);
   return z&&[6,7].includes(z.hand)&&Array.isArray(z.frames)&&z.frames.length===6&&
    z.frames.every(f=>f===null||Number.isInteger(f)&&f>=0&&f<n)&&
    [z.knees,z.landing].every(x=>Array.isArray(x)&&x.length<=2&&x.every(a=>row(a,[10,11])))&&
+   (z.strike==null||validStrike(z.strike,z.frames,n))&&
    (!z.elbow||row(z.elbow,[z.hand-2]))&&(!z.yaw||Array.isArray(z.yaw)&&z.yaw.length===2&&z.yaw.every(v=>Number.isInteger(v)&&Math.abs(v)<=105));
+ }
+ function validStrike(q,frames,n){
+  const b=q.band;
+  return typeof q.hand==='boolean'&&Number.isInteger(q.hit)&&q.hit===frames[4]&&
+   Number.isInteger(q.other)&&Math.abs(q.hit-q.other)===1&&q.other>=0&&q.other<n&&
+   (b==null||Array.isArray(b)&&b.length===2&&b.every(i=>Number.isInteger(i)&&i>=30&&i<=180)&&b[1]>b[0]&&b[1]-b[0]<=30);
  }
  function describe(a,v){
   const z=a.data.auto.proof;
@@ -174,8 +211,11 @@ const Evidence=(()=>{
    notes.push('디딤 무릎 약 '+format(z.knees)+' · 2D');
   }
   if(!v.floor&&z.landing.length)notes.push('착지 첫 장면의 무릎 약 '+format(z.landing)+' · 2D');
+  if(v.joints.turn&&!z.yaw&&v.cues[3]?.[0].includes('디딤 전'))line(3,'팔 당기기 구간을 비교하세요','몸통 회전량 판정 보류','도약 후 앞손이 내려갈 때 치는 팔이 앞으로 이어지는지 보세요.');
+  delete v.joints.turn;
   if(z.yaw){
    const [s,p]=z.yaw.map(Math.abs),diff=Math.abs(s-p);
+   v.joints.turnPhase='도약 → 타격 후보';v.joints.turn='어깨 약 '+s+'° · 골반 약 '+p+'°';
    const fact='도약부터 타격 후보까지 어깨 '+s+'° · 골반 '+p+'°';
    notes.push(fact+' · 깊이 추정');
    if(v.frames[3]!=null)line(3,diff<15?'몸통 두 곳의 변화량이 비슷해요':s>p?'어깨 방향이 더 많이 바뀌어요':'골반 방향이 더 많이 바뀌어요',
@@ -187,11 +227,13 @@ const Evidence=(()=>{
   if(v.hasHit){
    const wrist=P(a,hit)[z.hand],ball=P(a,hit)[0],next=P(a,hit+1)[0];
    const time=f=>sec(a,f).toFixed(2);
-   const span=time(Math.max(take,hit-1))+'~'+time(Math.min(v.frames[5],hit+1))+'초';
-   const key=z.elbow&&wrist&&!wrist.h&&ball&&!ball.h&&dist(wrist,ball)<=a.data.auto.scale*1.05;
-   const source=key?'손목과 공이 근접':a.data.auto.turn||a.data.auto.proxy?'공 경로 기준':'접촉 미확인';
+   const q=z.strike,band=q?.band;
+   const span=q?time(Math.min(hit,q.other))+'~'+time(Math.max(hit,q.other))+'초':time(Math.max(take,hit-1))+'~'+time(Math.min(v.frames[5],hit+1))+'초';
+   const key=z.elbow&&(q?.hand||wrist&&!wrist.h&&ball&&!ball.h&&dist(wrist,ball)<=a.data.auto.scale*1.05);
+   const source=q?.hand?'손끝과 공 근접'+(ball?.filled?' · 공 위치 추정':''):key?'손목과 공이 근접':q?'공 진입·이탈 경로 대조':a.data.auto.turn||a.data.auto.proxy?'공 경로 기준':'접촉 미확인';
    notes.push('타격 확인 구간 '+span+' · '+source+(next?.filled?' · 다음 공 위치는 추정':''));
    v.window=[Math.max(take,hit-1),hit,Math.min(v.frames[5],hit+1)];
+   if(q)v.contactRange=span+' · '+source;
    if(key){
     const angle=z.elbow[1];
     v.joints.elbow='약 '+angle+'°';v.joints.fit=false;
@@ -199,6 +241,14 @@ const Evidence=(()=>{
      '팔꿈치 약 '+angle+'° · '+span,
      angle<150?'같은 토스에서 팔을 조금 일찍 뻗어 보세요. 전후 한 장씩 넘겨 공이 더 높을 때 만나는지 보세요.':
      '지금의 뻗는 동작을 유지하고 공이 방향을 바꾸는 순간과 가장 가까운 장면을 비교하세요.');
+   }else if(band){
+    const range=band.join('–')+'°';
+    v.joints.elbow=range;v.joints.fit=true;
+    notes.push('공격자 어깨와 움직이는 팔 윤곽을 대조한 화면 각도예요. 가려진 팔은 점선으로 표시해요.');
+    line(4,band[0]>=155?'타격 팔이 길게 뻗어 보여요':'팔꿈치가 펴지는 구간을 보세요',
+     '팔꿈치 '+range+' · 윤곽 추정',
+     band[0]>=155?'팔을 더 펴려 하기보다, 공이 꺾일 때까지 지금처럼 높은 위치에서 손을 뻗는지 보세요.':
+      '한 장 전부터 손이 공 쪽으로 올라가는지 보세요. 가림이 있어 실제 굽힘은 단정하기 어려워요.');
    }else{
     delete v.joints.elbow;delete v.joints.fit;
     notes.push('타격 팔꿈치는 확대 결과가 충분히 일치하지 않아 각도를 표시하지 않아요.');

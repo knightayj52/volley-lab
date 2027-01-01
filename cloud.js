@@ -38,8 +38,9 @@ function restoreRecord(r){
   }
   if(Number.isFinite(d.auto.scale)&&d.auto.scale>0&&d.auto.scale<Math.max(s.v.videoHeight,s.v.videoWidth))safe.auto.scale=d.auto.scale;
   if(typeof Evidence!=='undefined'&&Evidence.valid(d.auto.proof,s.n)){
-   const {frames,hand,knees,landing,yaw,elbow}=d.auto.proof;
+   const {frames,hand,knees,landing,yaw,elbow,strike}=d.auto.proof;
    safe.auto.proof={frames,hand,knees,landing,yaw,elbow};
+   if(strike)safe.auto.proof.strike={hit:strike.hit,other:strike.other,hand:strike.hand,band:strike.band};
   }
   const band=d.auto.kneeBand;
   if(Array.isArray(band)&&band.length===2&&band.every(n=>Number.isInteger(n)&&n>=0&&n<=180)&&band[0]<=band[1])safe.auto.kneeBand=band.slice();

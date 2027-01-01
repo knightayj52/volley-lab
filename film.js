@@ -291,7 +291,7 @@
    label(review.intervals[0].join(' ')+'   /   '+(review.hasHit&&!review.slow?'도약 → 후보 '+(sec(a,hit)-sec(a,take)).toFixed(2)+'초':review.evidence),198,1030,18,white,650,488);
    if(attackChart(a,review.frames,review))c.drawImage(G,25,1037,670,125);
    else label('골반 추적이 끊겨 그래프를 생략했어요.',35,1106,23,muted);
-   label('단일 카메라 추정 · 점선은 가림 추정 · 손과 공의 접촉은 미확인',28,1184,19,muted);
+   label(index===4&&review.contactRange?'단일 카메라 추정 · '+review.contactRange:'단일 카메라 추정 · 점선은 가림 추정 · 손과 공의 접촉은 미확인',28,1184,19,muted,550,662);
    return;
   }
   if(review){
