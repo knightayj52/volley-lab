@@ -45,7 +45,14 @@ function singleReport(a){
    metric('airtime',span(a,2,5));metric('toHit',span(a,2,4));add('타격 → 착지',showTime(span(a,4,5)));
   }
   if(m.delay!=null)metric('delay',Math.round(m.delay*1000));
-  metric('elbow',parseInt(m.elbow));metric('contact',r.net);metric('velocity',r.kph==null?null:+r.kph.toFixed(1));
+  if(review?.proofNotes){
+   if(review.contactRange)add('타격 후보 구간',review.contactRange);
+   if(review.joints.turnPhase)add(review.joints.turnPhase+' · 깊이 추정',review.joints.turn);
+   if(review.joints.fit)add('팔꿈치 · 윤곽 추정',review.joints.elbow);
+   else if(review.joints.elbow)metric('elbow',a.data.auto.proof.elbow[1]);
+   else add('타격 팔꿈치','가림 또는 추적 불일치로 판정 보류');
+  }else metric('elbow',parseInt(m.elbow));
+  metric('contact',r.net);metric('velocity',r.kph==null?null:+r.kph.toFixed(1));
   if(r.degrees!=null)metric('slope',+r.degrees.toFixed(1));
   if(r.kph==null)add('화면상 공 속도',r.speed);
   add('도약 후 골반 상승폭',m.rise);add('타격 직전 손목 속도',m.speed);

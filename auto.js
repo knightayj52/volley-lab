@@ -82,7 +82,7 @@ window.quickAnalyze=(()=>{
   if(meta.skipped)line('읽지 못한 '+meta.skipped+'프레임을 제외하고 분석했어요.','small');
   if(a.previewFailed)line('분석을 마쳤어요. 자동 이동이 안 되면 탐색 막대로 원하는 장면을 확인하세요.','small');
   if(review)for(const [label,value] of review.intervals)stat(label,value);
-  if(review?.joints?.turn)more('도움닫기 후반 → 발 디딤 · 회전 변화량 '+review.joints.turn+' (단일 영상의 깊이 추정).');
+  if(review?.joints?.turn)more((review.joints.turnPhase||'도움닫기 후반 → 발 디딤')+' · 회전 변화량 '+review.joints.turn+' (단일 영상의 깊이 추정).');
   if(review?.joints?.knee)stat('디딤 무릎 · '+review.joints.kneeNote,review.joints.knee);
   if(review?.joints?.elbow)stat(review.joints.fit?'팔꿈치 · 윤곽 추정':'타격 팔꿈치 · 2D',review.joints.elbow);
   else if(!review)stat('팔꿈치 각도',m.elbow);
@@ -129,6 +129,7 @@ window.quickAnalyze=(()=>{
      timing.append(btn);
     }
     panel.append(timing,tag('small',review.intervals[0].join(' ')+' · '+review.evidence));
+    if(review.contactRange)panel.append(tag('p','타격 후보 구간  '+review.contactRange));
     if(review.window){
      const bar=tag('div','','tools');
      review.window.forEach((f,i)=>{
