@@ -129,6 +129,21 @@ window.quickAnalyze=(()=>{
      timing.append(btn);
     }
     panel.append(timing,tag('small',review.intervals[0].join(' ')+' · '+review.evidence));
+    if(review.window){
+     const bar=tag('div','','tools');
+     review.window.forEach((f,i)=>{
+      const b=tag('button',['‹ 한 장 전','타격 후보','한 장 뒤 ›'][i]);
+      b.onclick=()=>{if(!busy&&s===a){stop();seek(f);$('stage').scrollIntoView({block:'nearest'})}};
+      bar.append(b);
+     });
+     panel.append(bar);
+    }
+    if(review.proofNotes?.length){
+     const box=tag('details','','evidence');
+     box.append(tag('summary','무릎 · 몸통 회전 · 타격 근거'));
+     review.proofNotes.forEach(t=>box.append(tag('p',t)));panel.append(box);
+    }
+    if(meta.recheckFailed)panel.append(tag('small','확대 확인을 마치지 못해 기본 추정값을 보여 드립니다.'));
     if(a.data.fps>0&&a.data.fps<24)panel.append(tag('small','한 장 간격은 평균 약 '+(1/a.data.fps).toFixed(2)+'초예요. 도약이나 착지가 두 장 사이에 있을 수 있어요.'));
    }
    panel.append(tag('p',cue[2]));
@@ -220,14 +235,14 @@ window.quickAnalyze=(()=>{
  $('abortAuto').onclick=cancel;
  dialog.oncancel=e=>{e.preventDefault();cancel()};
  async function run(a,retry=false,toss=false){
-  if((toss?idx!==0&&idx!==1:!simple||!isAttack(idx))||busy||!a.n||a!==s||job||window.vault?.pending(a))return;
+  if((toss?idx!==0&&idx!==1:!simple||!isAttack(idx))||busy||!a.n||a!==s||job)return;
   if(retry&&Object.keys(a.data.points).length&&!confirm('현재 탭의 좌표와 동작 시점을 새 분석으로 바꿀까요? 전문가 모드에서 실행 취소할 수 있습니다.'))return;
   stop();busy=true;
   const task=job={cancelled:false},start=frame(a,a.v.currentTime),original=a.v.onseeked,v=a.v;
   const check=()=>{if(task.cancelled||a!==s)throw Error('cancel')};
   a.issue='';a.detail='';a.previewFailed=false;v.onseeked=null;selected=null;
   $('scanFrame').hidden=true;
-  // Reuse the already loaded local blob, including for Drive files.
+  // Reuse the already loaded local blob.
   async function reloadSource(){
     const controller=new AbortController();
     task.abort=()=>controller.abort();
@@ -531,6 +546,12 @@ window.quickAnalyze=(()=>{
     Kinetics.finish(draft,meta,identity?.spots);
    }
    if(!toss&&target)Replay.audit(draft,meta,balls.patches,seeds,target.radius);
+   if(!toss&&target&&typeof Evidence!=='undefined'&&Math.max(w,h)>460){
+    status('동작을 한 번 더 확인 중','같은 선수의 팔과 다리를 확대해 전후 장면과 비교합니다.',0);
+    try{
+     await Evidence.refine({...draft,data:{...draft.data,auto:meta}},async f=>{check();await scanAt(f);check()},()=>picture,check,v=>{progress.value=v});
+    }catch(err){check();meta.recheckFailed=true}
+   }
    const resultFrame=M(draft)[4]??meta.proxy?.hit??meta.bodyPeak??meta.descent??meta.proxy?.peak??M(draft)[2]??meta.set??at;
    // Do not discard completed measurements just because preview seeking failed.
    reader?.close();reader=null;
@@ -572,7 +593,7 @@ window.quickAnalyze=(()=>{
 })();
 draw();
 
-// Use the same file and Drive controls for both inputs, retaining the first analysis.
+// Use the same local file controls for both inputs, retaining the first analysis.
 (()=>{
  const type=$('pairType'),go=$('pairGo'),box=$('pairDelta');
  function data(a){
@@ -595,7 +616,7 @@ draw();
    $(id).classList.toggle('primary',idx===aa[i].i);
   }
   go.disabled=!d.every(Boolean)||busy;
-  $('pairHint').textContent='A와 B를 차례로 눌러 각 영상을 기기 또는 Drive에서 여세요. '+aa.map((a,i)=>'AB'[i]+' · '+(a.name||'대기 중')+(a.n&&!d[i]?' (시점 확인 필요)':'')).join(' / ');
+  $('pairHint').textContent='A와 B를 차례로 눌러 각 영상을 기기에서 여세요. '+aa.map((a,i)=>'AB'[i]+' · '+(a.name||'대기 중')+(a.n&&!d[i]?' (시점 확인 필요)':'')).join(' / ');
   box.replaceChildren();
   if(idx!==5||!d.every(Boolean))return;
   $('pairLab').open=true;

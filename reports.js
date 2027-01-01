@@ -59,7 +59,7 @@ function singleReport(a){
   if(c.peaks.length)tips.push('타격 대비 속도 정점 · '+(c.depth?'수평 회전 추정':'화면 기울기')+' / '+
    c.peaks.map(q=>peakNames[q.j]+' '+signedMs(q.ms)).join(' → ')+'. 정점의 시차는 동작 시작 시차와 다릅니다.');
   if(!review)tips.push(...Lab.training(a,c,t,b));
-  try{tips.push(...patterns(window.vault?.history()??readLog()))}catch{}
+  try{tips.push(...patterns(readLog()))}catch{}
   if(!review&&!a.data.auto?.proxy)tips.push(...armFeedback(a,m,r),r.note);
   if(r.degrees!=null)tips.push('비행각은 수평 기준으로 아래쪽이 양수, 위쪽이 음수입니다.');
  }else{
@@ -105,11 +105,6 @@ function openReport(){
  }
  root.append(tag('p',reportCaution,'note'));
  $('summaryStatus').textContent='선수 '+player()+' · 성장 기록은 이 브라우저에만 남습니다. PDF에는 원본 영상과 계정 정보가 포함되지 않습니다.';
- if(window.vault?.active()){
-  $('summaryStatus').textContent='선수 '+player()+' · Drive에 분석을 저장하면 성장 기록에 반영됩니다. 비교 중에는 개별 탭에서 저장하세요.';
-  $('addLog').textContent='Drive에 분석 저장';$('addLog').disabled=cmp();
-  return $('summarySheet').showModal();
- }
  $('addLog').textContent='성장 기록에 추가';
  $('addLog').disabled=!reportSet.some(item=>Object.keys(item.values).length);
  $('summarySheet').showModal();$('summarySheet').scrollTop=0;
@@ -153,7 +148,6 @@ function appendLog(items){
  return added.length;
 }
 $('addLog').onclick=()=>{
- if(window.vault?.active()){$('summarySheet').close();return $('saveNow').onclick()}
  try{
   const n=appendLog(reportSet);
   $('summaryStatus').textContent=n<0?'기록이 300개를 넘습니다. 이전 기록을 정리하세요.':n+'건을 저장했습니다. 상단 성장 기록에서 확인하세요.';
@@ -215,7 +209,6 @@ function renderHistory(){
 for(const [k,[name,unit]] of Object.entries(logFields))$('trendField').add(new Option(name+' ('+unit+')',k));
 $('trendField').onchange=renderHistory;
 $('diary').onclick=()=>{
- if(window.vault?.active())return $('hubOpen').onclick();
  stop();
  try{
   const recent=readLog().at(-1);
@@ -231,7 +224,7 @@ $('guestBackup').onclick=()=>{
  }catch{$('trendSummary').textContent='백업할 기록을 확인하세요.'}
 };
 $('clearHistory').onclick=()=>{
- if(!confirm('선수 '+player()+'의 성장 기록 전체를 삭제할까요? Drive 기록은 유지됩니다.'))return;
+ if(!confirm('선수 '+player()+'의 성장 기록 전체를 삭제할까요?'))return;
  try{localStorage.removeItem(logKey());renderHistory()}catch{$('trendSummary').textContent='삭제하지 못했습니다.'}
 };
 

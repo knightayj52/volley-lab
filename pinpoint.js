@@ -59,7 +59,7 @@ window.ballCorrection=(()=>{
     }
    }
    if(!result){msg='연속된 공을 찾지 못해 그대로 두었어요. 공이 손이나 몸과 떨어진 장면에서 다시 선택하세요.';return}
-   const next=JSON.parse(JSON.stringify(old));
+   const next=JSON.parse(JSON.stringify(old));delete next.auto.proof;
    Precision.apply({...a,data:next},result);
    if(result.partial){
     next.auto.descent=result.partial.end;

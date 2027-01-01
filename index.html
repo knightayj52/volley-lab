@@ -7,39 +7,19 @@
 
 <main>
 <header>
- <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v1.6</small></div>
- <div class="actions"><button id="guide">▶ 사용법</button><button id="settings" aria-label="Google 연결 설정">연결 설정</button>
- <button id="login"><span class="googleMark">G</span> Google 로그인</button></div>
+ <div class="row brand"><img src="./icon.svg" width="37" alt=""><b>VOLLEY <em>LAB</em></b><small class="ver">v1.7</small></div>
+ <div class="actions"><button id="guide">▶ 사용법</button></div>
 </header>
-<div class="row connectionBar"><small id="connection" role="status">설정 확인 중</small><span class="sp"></span><small>단일 카메라 기반 추정치</small></div>
-<small id="driveInfo" hidden></small>
-<div id="driveStatus" class="row" hidden><span id="account"></span><span class="sp"></span><button id="logout">로그아웃</button></div>
+<div class="row connectionBar"><small id="connection" role="status">기기 전용</small><span class="sp"></span><small>단일 카메라 기반 추정치</small></div>
 <div id="tossHelp" class="box" hidden><div class="tools"><b>토스 자동 분석</b><button class="primary" id="scanToss">세터와 공 추적</button><button id="pixelTarget">화면 목표점 지정</button><button id="applyNet" hidden>기준점 후보 적용</button></div><p class="note" id="tossStatus"></p><div id="tossTips"></div></div>
 <div id="welcome">
 <svg viewBox="0 0 320 96" fill="none" aria-hidden="true"><path d="M4 85H310M235 86V30M250 35v50M220 50h45M220 57h45M220 64h45" stroke="#86445c" stroke-width="2"/><path d="M25 77Q98 -42 210 24" stroke="#ff94b5" stroke-width="2.5" stroke-dasharray="4 7"/><path d="M212 25L295 78" stroke="#ff94b5" stroke-width="2.5"/><circle cx="210" cy="24" r="19" fill="#912345" stroke="#ffb4cb"/><g stroke="white" stroke-width="1.6"><circle cx="210" cy="24" r="13"/><path d="M202 14Q212 16 212 25Q203 30 198 25M212 25L222 31M208 12Q218 17 216 26M197 21Q204 25 211 21M202 34Q212 34 216 28"/></g></svg>
 <strong>내 스파이크, 어디를 바꿀까?</strong>
 <p>영상 한 편으로 동작을 천천히 보고<br>다음 연습에서 바꿀 한 가지를 찾아보세요.</p>
 </div><div class="row titlebar"><div><span class="tag">MOTION ANALYSIS</span><h1>배구 자세 분석</h1></div><span class="sp"></span>
-<div class="row" id="sources"><label class="btn primary">＋ 내 영상 선택<input type="file" id="file" accept="video/*,.mov,.mp4"></label><button id="drive">Drive에서 열기</button></div></div>
+<div class="row" id="sources"><label class="btn primary">＋ 내 영상 선택<input type="file" id="file" accept="video/*,.mov,.mp4"></label></div></div>
 <div id="mediaStatus" role="status" hidden><span id="mediaNote"></span><button type="button" id="cancelOpen">취소</button></div>
-<div id="firstTip">로그인 없이 바로 분석할 수 있어요.<br>여러 명이 보이면 내 번호만 눌러 주세요.</div>
-<div id="cloudProgress" hidden role="status"></div>
-<div class="box" id="vaultBar" hidden>
-<div class="row"><span class="tag">MY DRIVE</span><b id="vaultCount"></b><span class="sp"></span><button id="hubOpen" class="primary">내 영상 · 성장 대시보드</button></div>
-<div class="tools" id="vaultTools" hidden><button id="putMovie">원본 영상 업로드</button><button id="saveNow">분석 저장</button><label><input id="autoDrive" type="checkbox"> 이 시도 자동 저장</label><button id="splitTry">새 시도로 분리</button></div>
-<small id="vaultNote" role="status"></small></div>
-<dialog id="hub" class="sheet">
-<div class="row"><h2>내 Drive</h2><span class="sp"></span><button id="hubRefresh">새로고침</button><button data-close>닫기</button></div>
-<p class="note" id="hubStatus" role="status"></p>
-<div class="tools"><select id="hubPlayer" aria-label="선수 선택"><option value="1">선수 1</option><option value="2">선수 2</option><option value="3">선수 3</option><option value="4">선수 4</option></select>
-<select id="period" aria-label="분석 기간"><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="365">최근 1년</option><option value="0">전체</option></select>
-<select id="measure" aria-label="성장 지표"></select></div>
-<div id="totals"></div><canvas id="growth" width="800" height="200" aria-label="선택 기간의 시도별 변화"></canvas><p id="delta" class="note"></p>
-<details><summary>기간별 평균</summary><div id="averages"></div></details>
-<details><summary>목표와 훈련 계획</summary><div class="tools"><label>선택 지표 목표 <input type="number" step="any" id="targetValue"></label><button id="putGoal">목표 저장</button></div><p id="goalText"></p><div id="routine"></div></details>
-<div class="tools"><button id="growthPDF">성장 PDF</button><button id="summaryBackup">요약 백업</button><label class="btn">요약 복구<input type="file" id="recoverSummary" accept=".json"></label></div>
-<h3>내 분석과 원본 영상</h3><p class="note">분석은 선택한 선수별로, 원본은 계정 전체로 표시됩니다. A와 B에 각각 열어 비교하세요. 이전 버전은 복구해도 유지됩니다. 공유된 파일은 목록에서 제외합니다.</p>
-<div id="attempts"></div><div id="movies"></div></dialog>
+<div id="firstTip">이 기기에서 분석하고 영상으로 저장해요.<br>여러 명이 보이면 내 번호만 눌러 주세요.</div>
 <dialog id="autoDialog" aria-labelledby="autoHeading">
 <div class="row"><span class="tag">VOLLEY LAB &nbsp; / &nbsp; AUTO</span><span class="sp"></span><button id="abortAuto">중단</button></div>
 <h2 id="autoHeading">영상 준비 중</h2>
@@ -60,7 +40,7 @@
 <span class="sp"></span><div class="tools"><select id="profile" aria-label="성장 기록 선수"><option value="1">선수 1</option><option value="2">선수 2</option><option value="3">선수 3</option><option value="4">선수 4</option></select><button id="openDemo">분석 체험</button><button id="shoot">촬영 가이드</button><button id="diary">성장 기록</button><button id="report" class="primary" disabled>분석 리포트</button></div></div>
 <div class="grid"><section>
 <div class="box player"><div id="takeaway" hidden></div><div class="stage" id="stage"><canvas width="1280" height="720" id="screen"></canvas>
-<div class="empty" id="empty"><svg viewBox="0 0 100 82" fill="none" stroke-width="3" stroke-linecap="round"><path d="M5 67Q36 -22 91 38" stroke="#eb8ba6" stroke-dasharray="3 7"/><path d="M3 76H96M74 74V32M60 50H94M60 55H94M60 60H94" stroke="#966077"/><circle cx="47" cy="16" r="12" fill="#972949" stroke="#ffbbce"/><path d="M40 7Q50 17 40 25M46 16Q55 17 56 10M46 17Q49 25 54 25" stroke="#ffbbce" stroke-width="2"/></svg><strong id="prompt">스파이크 영상을 열어 주세요</strong><small id="sub">영상을 여기에 놓거나 기기에서 선택하세요.</small><div class="row" id="emptyActions"><label class="btn primary" id="openLabel" for="file">기기에서 선택</label><button id="cloudOpen">Google Drive</button></div></div></div>
+<div class="empty" id="empty"><svg viewBox="0 0 100 82" fill="none" stroke-width="3" stroke-linecap="round"><path d="M5 67Q36 -22 91 38" stroke="#eb8ba6" stroke-dasharray="3 7"/><path d="M3 76H96M74 74V32M60 50H94M60 55H94M60 60H94" stroke="#966077"/><circle cx="47" cy="16" r="12" fill="#972949" stroke="#ffbbce"/><path d="M40 7Q50 17 40 25M46 16Q55 17 56 10M46 17Q49 25 54 25" stroke="#ffbbce" stroke-width="2"/></svg><strong id="prompt">스파이크 영상을 열어 주세요</strong><small id="sub">영상을 여기에 놓거나 기기에서 선택하세요.</small><div class="row" id="emptyActions"><label class="btn primary" id="openLabel" for="file">기기에서 선택</label></div></div></div>
 <div id="ballFix" hidden><div class="tools"><button id="pinBall" aria-pressed="false">공 다시 지정</button><button id="undoPin" hidden>이전 경로 복원</button><small id="pinNote" role="status"></small></div></div>
 <nav id="jumpStrip"  hidden aria-label="동작별 바로 가기"></nav>
 <div id="liveCoach" hidden></div>
@@ -121,7 +101,7 @@
 </div>
 <div class="box" id="records" hidden>
 <div class="row"><h2>분석 기록</h2><span class="sp"></span><small>영상 제외 · JSON</small></div>
-<div class="tools" style="margin-top:10px"><button id="cloudSave">Drive에 분석 저장</button><button id="cloudLoad">Drive 기록 열기</button>
+<div class="tools" style="margin-top:10px">
 <button id="save">기기 저장</button><label class="btn">기록 열기<input id="load" type="file" accept=".json"></label></div>
 <small>같은 영상을 연 뒤 기록을 불러오세요.</small></div>
 <details id="edit"><summary>추적점 · 기준 길이 설정</summary>
@@ -168,7 +148,7 @@
 <p class="note">릴리스부터 공격 접촉까지 T초, 경과 t초로 두고 시작점에서 목표까지 선형으로 이동한 위치에 위쪽으로 ½ × 9.81 × t × (T−t) m를 더합니다. 정확도는 이 구간 양 끝을 포함해 같은 시각의 기준점과 거리가 공 지름(약 21 cm) 이내인 프레임 비율입니다. 공 좌표가 빠지거나 가려진 프레임이 있으면 확정 비율을 표시하지 않습니다. 자동 추적 좌표는 검토가 필요한 추정치입니다.</p>
 <p class="note">손목 속도는 타격 직전 0.1초 이내의 연속 위치가 3개 이상일 때 계산한 화면상 평균 이동 속도입니다. 가림이나 누락이 있으면 표시하지 않습니다. 팔꿈치 각도는 타격 손 쪽 어깨·팔꿈치·손목의 내각입니다.</p><p class="note">도약은 양발이 처음 뜬 장면, 착지는 첫발이 바닥에 닿은 장면입니다. 고관절 높이는 좌우 고관절 중점과 바닥 기준점의 높이 차입니다. 양쪽 손목 중 선택한 쪽을 타격 손으로 봅니다.</p>
 <a class="note" href="https://www.fivb.com/wp-content/uploads/2025/01/FIVB-Volleyball_Rules2025_2028-EN-v05.pdf" target="_blank" rel="noopener">FIVB 경기 규칙 2.4 · 3.1</a></details></aside></div>
-<footer><div class="row"><button id="installHelp">홈 화면에 추가</button><a id="setupLink" href="./setup.html" target="_blank" rel="noopener">Google 연결 안내</a><a href="./privacy.html" target="_blank" rel="noopener">개인정보 처리 안내</a></div>모든 분석 및 측정값은 단일 카메라 영상 기반 추정치입니다.　<span class="optional">Space 재생 · ← → 프레임 이동 · Z 확대 · [ ] 구간 지정 · L 반복 · 1–6 단계 이동 · Ctrl/⌘ + Z 실행 취소</span></footer>
+<footer><div class="row"><button id="installHelp">홈 화면에 추가</button><a href="./privacy.html" target="_blank" rel="noopener">개인정보 처리 안내</a></div>모든 분석 및 측정값은 단일 카메라 영상 기반 추정치입니다.　<span class="optional">Space 재생 · ← → 프레임 이동 · Z 확대 · [ ] 구간 지정 · L 반복 · 1–6 단계 이동 · Ctrl/⌘ + Z 실행 취소</span></footer>
 </main>
 <dialog id="demoSheet" class="sheet">
 <div class="row"><h2>토스와 암스윙 체험</h2><span class="sp"></span><button data-close>닫기</button></div>
@@ -191,21 +171,9 @@
 <div class="tools"><button id="exportPdf" class="primary">PDF 내려받기</button><button id="addLog">성장 기록에 추가</button></div>
 <p id="summaryStatus" role="status" class="note"></p></dialog>
 <dialog id="historySheet" class="sheet"><div class="row"><h2>성장 기록</h2><span class="sp"></span><button data-close>닫기</button></div>
-<p class="note">로그아웃 상태에서 분석 리포트에 직접 추가한 결과만 이 브라우저에 남습니다. Google 계정과 무관하며 이 브라우저를 함께 쓰는 사람도 볼 수 있습니다.</p>
+<p class="note">성장 기록은 이 브라우저에 남습니다. 같은 브라우저를 쓰는 사람도 볼 수 있으니 공유 기기에서는 주의하세요.</p>
 <p id="patterns" class="note"></p><select id="trendField" aria-label="변화 그래프 지표"></select><canvas id="trend" width="900" height="240"></canvas><p id="trendSummary"></p><div id="logList"></div>
 <button id="guestBackup">기기 기록 요약 백업</button><button id="clearHistory">선택 선수 기록 삭제</button></dialog>
-<dialog id="setup"><form id="configForm">
-<div class="row"><h2>Google 연결 설정</h2><span class="sp"></span><button type="button" id="dismiss">닫기</button></div>
-<div class="settingsInfo"><b id="configState"></b><p id="origin" class="note"></p></div>
-<p class="note">개인 기기에서만 기억해 주세요. 로그인 토큰과 이메일은 저장하지 않습니다.</p>
-<p hidden id="storageNote" class="error">저장소를 읽거나 쓸 수 없습니다. 기존 저장본이 남아 있을 수 있습니다. 이 탭에서 임시로 사용하거나 저장 설정을 초기화하세요.</p>
-<label>웹 OAuth 클라이언트 ID<input type="password" spellcheck="false" autocapitalize="none" id="clientId" required autocomplete="new-password" placeholder="…apps.googleusercontent.com"></label>
-<label>웹사이트 제한을 적용한 API 키<input type="password" spellcheck="false" autocapitalize="none" id="apiKey" required autocomplete="new-password" placeholder="AIza…"></label>
-<label>프로젝트 번호<input type="password" spellcheck="false" autocapitalize="none" id="projectNumber" required inputmode="numeric" placeholder="숫자만 입력"></label>
-<label class="remember"><input id="remember" type="checkbox">이 브라우저에 설정 기억하기</label>
-<p class="note">세 가지 설정만 이 브라우저에 저장합니다. 같은 출처의 다른 앱도 접근할 수 있어요. 공용 기기에서는 체크하지 마세요. 비밀키와 로그인 토큰은 입력하지 마세요.</p>
-<p><a href="./setup.html" target="_blank" rel="noopener">설정 방법 보기 ↗</a></p>
-<p class="error" id="configError" role="alert"></p><div class="row"><button type="button" id="resetConfig" hidden>저장 설정 초기화</button><span class="sp"></span><button class="primary" type="submit" id="applyConfig">이 탭에 적용</button></div></form></dialog>
 <dialog id="tutorial" aria-labelledby="tutorialTitle">
 <div class="row"><strong id="tutorialTitle">사용법 · 70초</strong><span class="sp"></span><button id="readGuide">글로 보기</button><button data-close autofocus>닫기</button></div>
 <video id="walkthrough" controls playsinline muted preload="none" src="./guide.mp4" aria-label="배구 자세 분석 사용법 · 무음 자막 영상"></video>
@@ -222,18 +190,17 @@
 <div class="row"><strong id="installTitle">홈 화면에 추가</strong><span class="sp"></span><button data-close>닫기</button></div>
 <h3>iPhone · iPad</h3><p>Safari에서 이 페이지를 열고 공유 → 홈 화면에 추가 → 웹 앱으로 열기(표시되는 경우) → 추가를 누르세요.</p>
 <h3>Android</h3><p>Chrome에서 오른쪽 위 ⋮ → 설치 및 바로가기 만들기 → 설치를 누르세요. 버전에 따라 홈 화면에 추가로 표시됩니다.</p>
-<p class="note">홈 화면에서 Volley Lab 아이콘을 눌러 실행하세요. Google Drive 연결과 사용법 영상 재생에는 인터넷이 필요합니다.</p>
+<p class="note">홈 화면에서 Volley Lab 아이콘을 눌러 실행하세요. 분석 모델과 사용법 영상을 내려받을 때 인터넷이 필요합니다.</p>
 <button class="primary" id="installNow" hidden>앱 설치</button>
 </dialog>
-<dialog id="info"><h2>자동 분석 사용법</h2><p>기기 영상이나 Drive 영상을 열면 자동으로 분석합니다. 여러 명이면 본인 번호만 누르세요. 결과 카드에서 시점을 누르면 그 장면으로 이동합니다. 재생은 스페이스바, 한 프레임 이동은 좌우 화살표, 확대는 Z, 단계 이동은 1~6입니다. 분석 영상 만들기에서 코칭과 그래프를 담은 무음 MP4를 미리 보고 내려받으세요. 분석 저장과 원본 업로드는 별도로 선택하세요.</p><h2>전문가 모드 사용법</h2><ol><li>Google 로그인 후 기기 영상을 열고 원본 영상 업로드를 누르세요. Drive에서 열기가 보이면 이미 보관한 영상도 선택할 수 있습니다. 내 영상 열기에서는 앱으로 업로드한 원본과 분석을 확인합니다. 분석 저장 또는 이 시도 자동 저장을 선택하세요. 내 영상 · 성장 대시보드에서 이전 분석을 다시 열 수 있습니다.</li><li>스파이크 또는 토스 탭을 고른 뒤 기기 영상이나 Google Drive에서 파일을 선택하세요. 시작할 시점에서 ‘선수 선택’을 누르고 선수의 몸통을 찍은 뒤 관절 분석을 실행하세요. 점선은 신뢰도가 낮거나 가려진 관절의 추정값입니다.</li><li>각 탭에서 영상을 엽니다. 한 파일에 여러 장면이 있다면 다른 탭의 ‘같은 영상 불러오기’를 사용하세요. 원래 촬영 속도로 재생되는 영상이 필요합니다.</li><li>시작점과 끝점을 차례로 지정하면 반복 재생을 켤 수 있습니다. 고관절 또는 공 그래프를 누르면 해당 시점으로 이동합니다. 스파이크는 ‘동작 시점 추천’에서 후보를 한 장면씩 보고 적용하세요. 공이 보이지 않을 때는 손목 최고점을 타격 후보로 제시합니다.</li><li>원하는 프레임에서 단계 옆 ＋를 누르세요. 등록한 단계 이름을 누르면 해당 시점으로 이동합니다. 백토스의 릴리스는 공이 손에서 떨어지는 첫 프레임, 도착은 공격수가 공을 치는 순간입니다.</li><li>‘추적점 · 기준 길이 설정’에서 기준점 세 곳을 선택해 화면을 찍습니다. 스파이크는 기준점을 생략해도 픽셀 단위의 높이 변화를 볼 수 있습니다. 기준이 보이지 않으면 거리 계산은 생략하세요.</li><li>공과 관절을 선택해 화면에 표시하세요. 다음 관절로 자동 전환할 수 있습니다. ‘10프레임 추적’은 이전 영상 조각을 찾아 위치를 추정합니다. 빠른 움직임이나 가림이 있으면 한 프레임씩 확인해 수정하세요. 가림은 직접 지정합니다.</li><li>타격을 지정하고 ‘접촉점 찍기’를 누른 뒤 손과 공이 실제로 맞닿은 곳을 누르세요. 공 중심과 접촉점은 별도로 표시합니다. 가려져 있다면 추측해서 찍지 마세요. 타격 이후 연속된 공 중심으로 화면상 비행각과 속도를 추정합니다.</li>
-<li>스파이크의 토스와 공격 리듬에서 세터 릴리스를 표시하고 속도 정점을 눌러 이동하세요. 이전 기록의 2D 기울기를 수평 회전으로 해석하지 마세요. 발 디딤부터 타격까지 선수 관절 분석을 다시 실행하면 깊이 추정값이 추가됩니다.</li><li>스파이크 A와 B를 각각 열어 도약, 타격, 착지를 지정하고 A/B 비교를 누르세요. 분석 리포트에서 PDF를 내려받을 수 있습니다. 로그인하면 Drive에 저장한 분석이 누적되고 로그아웃 중에는 이 브라우저에만 성장 기록을 추가합니다.</li><li>두 토스의 릴리스와 도착이 지정되면 비행 진행률에 맞춰 나란히 봅니다. 화면 녹화는 표시한 궤적과 단계별 연습 포인트를 영상 위에 넣어 무음으로 저장합니다. 그래프와 정지 해설까지 저장하려면 개별 영상의 ‘분석 영상 만들기’를 이용하세요. 페이지를 닫기 전에 탭마다 좌표를 저장하세요. 다시 열 때 같은 영상과 좌표 파일을 함께 불러옵니다.</li></ol><button class="primary" onclick="this.parentNode.close()">확인</button></dialog><div hidden id="msg" role="status"></div>
+<dialog id="info"><h2>자동 분석 사용법</h2><p>기기 영상을 열면 자동으로 분석합니다. 여러 명이면 본인 번호만 누르세요. 결과 카드에서 시점을 누르면 그 장면으로 이동합니다. 재생은 스페이스바, 한 프레임 이동은 좌우 화살표, 확대는 Z, 단계 이동은 1~6입니다. 분석 영상 만들기에서 코칭과 그래프를 담은 무음 MP4를 미리 보고 내려받으세요. 기기 폴더에 저장하세요.</p><h2>전문가 모드 사용법</h2><ol><li>기기 저장으로 분석 좌표를 내려받으세요. 같은 원본을 열고 기록 열기를 누르면 다시 볼 수 있습니다.</li><li>스파이크 또는 토스 탭을 고른 뒤 기기에서 파일을 선택하세요. 시작할 시점에서 ‘선수 선택’을 누르고 선수의 몸통을 찍은 뒤 관절 분석을 실행하세요. 점선은 신뢰도가 낮거나 가려진 관절의 추정값입니다.</li><li>각 탭에서 영상을 엽니다. 한 파일에 여러 장면이 있다면 다른 탭의 ‘같은 영상 불러오기’를 사용하세요. 원래 촬영 속도로 재생되는 영상이 필요합니다.</li><li>시작점과 끝점을 차례로 지정하면 반복 재생을 켤 수 있습니다. 고관절 또는 공 그래프를 누르면 해당 시점으로 이동합니다. 스파이크는 ‘동작 시점 추천’에서 후보를 한 장면씩 보고 적용하세요. 공이 보이지 않을 때는 손목 최고점을 타격 후보로 제시합니다.</li><li>원하는 프레임에서 단계 옆 ＋를 누르세요. 등록한 단계 이름을 누르면 해당 시점으로 이동합니다. 백토스의 릴리스는 공이 손에서 떨어지는 첫 프레임, 도착은 공격수가 공을 치는 순간입니다.</li><li>‘추적점 · 기준 길이 설정’에서 기준점 세 곳을 선택해 화면을 찍습니다. 스파이크는 기준점을 생략해도 픽셀 단위의 높이 변화를 볼 수 있습니다. 기준이 보이지 않으면 거리 계산은 생략하세요.</li><li>공과 관절을 선택해 화면에 표시하세요. 다음 관절로 자동 전환할 수 있습니다. ‘10프레임 추적’은 이전 영상 조각을 찾아 위치를 추정합니다. 빠른 움직임이나 가림이 있으면 한 프레임씩 확인해 수정하세요. 가림은 직접 지정합니다.</li><li>타격을 지정하고 ‘접촉점 찍기’를 누른 뒤 손과 공이 실제로 맞닿은 곳을 누르세요. 공 중심과 접촉점은 별도로 표시합니다. 가려져 있다면 추측해서 찍지 마세요. 타격 이후 연속된 공 중심으로 화면상 비행각과 속도를 추정합니다.</li>
+<li>스파이크의 토스와 공격 리듬에서 세터 릴리스를 표시하고 속도 정점을 눌러 이동하세요. 이전 기록의 2D 기울기를 수평 회전으로 해석하지 마세요. 발 디딤부터 타격까지 선수 관절 분석을 다시 실행하면 깊이 추정값이 추가됩니다.</li><li>스파이크 A와 B를 각각 열어 도약, 타격, 착지를 지정하고 A/B 비교를 누르세요. 분석 리포트에서 PDF를 내려받을 수 있습니다. 성장 기록은 이 브라우저에 저장합니다.</li><li>두 토스의 릴리스와 도착이 지정되면 비행 진행률에 맞춰 나란히 봅니다. 화면 녹화는 표시한 궤적과 단계별 연습 포인트를 영상 위에 넣어 무음으로 저장합니다. 그래프와 정지 해설까지 저장하려면 개별 영상의 ‘분석 영상 만들기’를 이용하세요. 페이지를 닫기 전에 탭마다 좌표를 저장하세요. 다시 열 때 같은 영상과 좌표 파일을 함께 불러옵니다.</li></ol><button class="primary" onclick="this.parentNode.close()">확인</button></dialog><div hidden id="msg" role="status"></div>
 <dialog id="filmDialog">
 <h2>분석 영상</h2>
 <p id="filmState" role="status"></p><progress id="filmProgress" max="1"></progress>
 <video id="filmPlayer" playsinline controls hidden></video>
 <div class="tools"><a id="saveFilm" class="btn primary" hidden>MP4 다운로드</a><button id="shareFilm" hidden>공유 · 저장</button><button id="closeFilm">취소</button></div>
 </dialog>
-<script src="./config.js"></script>
 <script src="./app.js"></script>
 <script src="./spike.js"></script>
 <script src="./motion.js"></script>
@@ -242,8 +209,6 @@
 <script src="./focus.js"></script>
 <script src="./studio.js"></script>
 <script src="./pose.js"></script>
-<script src="./device.js"></script>
-<script src="./vault.js"></script>
 <script src="./cloud.js"></script>
 <script src="./toss-scan.js"></script>
 <script src="./tracking.js"></script>
@@ -251,6 +216,7 @@
 <script src="./rally.js"></script>
 <script src="./replay.js"></script>
 <script src="./kinetics.js"></script>
+<script src="./evidence.js"></script>
 <script src="./jump.js"></script>
 <script src="./precision.js"></script>
 <script src="./auto-motion.js"></script>
